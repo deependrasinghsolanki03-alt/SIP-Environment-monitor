@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowRight, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowRight, RefreshCw, Sparkles, X } from 'lucide-react';
 import { BentoSkeleton, StatusBadge } from '@/components/ui/Primitives';
 import type { AIReport } from '@/types/telemetry';
 import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
@@ -40,13 +40,12 @@ export function AIInsightCard({
             </h3>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Generated securely on Cloudflare Worker backend · Never a medical diagnosis
+            Environmental analysis and preventive guidance
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {report ? assessmentBadge(report.assessment) : <StatusBadge tone="offline" label="No Insight" />}
-          {report && <StatusBadge tone="accent" label={`Confidence: ${report.confidence}`} />}
         </div>
       </div>
 
@@ -82,7 +81,7 @@ export function AIInsightCard({
               {report.windowLabel} · {formatRelativeTime(report.generatedAt)}
             </span>
           ) : (
-            <span>Backend-managed inference</span>
+            <span>AI environmental summary</span>
           )}
         </div>
 
@@ -139,7 +138,6 @@ export function AIReportDrawer({
             <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 {assessmentBadge(report.assessment)}
-                <StatusBadge tone="accent" label={`Confidence: ${report.confidence}`} />
               </div>
 
               <div>
@@ -163,18 +161,6 @@ export function AIReportDrawer({
                 <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-primary)]">
                   {report.recommendedActions.map((act) => (
                     <li key={act}>{act}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded-2xl border border-[var(--warning)]/30 bg-[var(--warning-bg)] p-4 text-xs text-[var(--warning)]">
-                <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
-                  <ShieldAlert className="h-4 w-4" />
-                  <span>Sensor Limitations</span>
-                </div>
-                <ul className="list-disc space-y-1 pl-4">
-                  {report.limitations.map((lim) => (
-                    <li key={lim}>{lim}</li>
                   ))}
                 </ul>
               </div>

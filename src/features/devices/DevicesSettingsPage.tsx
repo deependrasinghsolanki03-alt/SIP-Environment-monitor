@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CircuitBoard,
   Cpu,
-  Lock,
   Save,
   Wifi,
 } from 'lucide-react';
@@ -156,14 +155,6 @@ export function DevicesSettingsPage() {
           ))}
         </div>
       </section>
-
-      {/* Zero Frontend Secrets Notice */}
-      <div className="flex items-start gap-3 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent-soft)] p-4 text-xs text-[var(--text-primary)]">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
-        <span>
-          <strong>Backend-Only Secrets:</strong> AI API keys, notification tokens, and <code>DEVICE_TOKEN</code> live exclusively on the Cloudflare Worker and Vercel server proxy over HTTPS and are never stored or exposed in browser JavaScript.
-        </span>
-      </div>
 
       {/* Settings Form */}
       <form

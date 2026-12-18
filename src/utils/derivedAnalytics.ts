@@ -383,7 +383,7 @@ export function computeAllDerivedAnalytics(
     crossSensorPattern = {
       tone: 'danger',
       label: 'Co-Elevation (MQ-7 + MQ-135)',
-      detail: 'Both uncalibrated MOx channels rose together — possible smoke/combustion plume. Ventilate and verify with a certified alarm.',
+      detail: 'Both MOx gas channels rose together — possible smoke or combustion activity. Increase ventilation.',
     };
   } else if (mq135Elevated) {
     crossSensorPattern = {
@@ -395,7 +395,7 @@ export function computeAllDerivedAnalytics(
     crossSensorPattern = {
       tone: 'warning',
       label: 'MQ-7 Channel Elevated',
-      detail: 'MQ-7 rose independently; check nearby exhaust/heat sources (uncalibrated raw ADC).',
+      detail: 'MQ-7 rose independently; check nearby exhaust or heat sources.',
     };
   }
 

@@ -8,7 +8,6 @@ import {
   Droplets,
   Flame,
   Gauge,
-  Info,
   Minus,
   Radio,
   ShieldCheck,
@@ -16,7 +15,7 @@ import {
   Wind,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { InfoTooltip, StatusBadge } from '@/components/ui/Primitives';
+import { StatusBadge } from '@/components/ui/Primitives';
 import type {
   ActiveDangerAlarm,
   AlertEvent,
@@ -166,7 +165,7 @@ export function HeroAirStatusCard({
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
             {hasDanger
               ? 'Rule-based alarms escalated immediately without waiting for AI inference. Review live channels or acknowledge after ventilating.'
-              : 'Measured physical climate sensors (BMP280 / DHT11) are displayed cleanly alongside uncalibrated MOx gas-response indices.'}
+              : 'Live climate and air-response readings streaming from ESP32 sensors.'}
           </p>
         </div>
 
@@ -222,9 +221,7 @@ export function BentoMetricCard({
   sparklineColor,
   timestamp,
   comparisonBadge,
-  rawGuardrailNote,
   baselineInfo,
-  isRawSignal = false,
 }: {
   title: string;
   icon: ReactNode;
@@ -238,19 +235,14 @@ export function BentoMetricCard({
   sparklineColor?: string;
   timestamp: string | null | undefined;
   comparisonBadge?: { disagrees: boolean; text: string } | null;
-  rawGuardrailNote?: string;
   baselineInfo?: string;
-  isRawSignal?: boolean;
 }) {
   const formatted = formatMetric(value, decimals, 'Unavailable');
   const trend = formatDelta(delta, unit, decimals);
 
   return (
     <article
-      className={cn(
-        'bento-card flex flex-col justify-between gap-4 p-6',
-        isRawSignal && 'bg-[var(--bg-card-elevated)]',
-      )}
+      className="bento-card flex flex-col justify-between gap-4 p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -264,14 +256,6 @@ export function BentoMetricCard({
             <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
               {sourceTag}
             </span>
-            {isRawSignal && (
-              <InfoTooltip content="Uncalibrated metal-oxide (MOx) voltage response. Not a certified gas concentration in ppm or AQI.">
-                <span className="inline-flex cursor-help items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--offline-bg)] px-2 py-0.5 font-mono text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-                  <span>Raw ADC</span>
-                  <Info className="h-3 w-3" />
-                </span>
-              </InfoTooltip>
-            )}
           </div>
         </div>
 
@@ -308,13 +292,6 @@ export function BentoMetricCard({
       </div>
 
       <LiveSparkline points={sparklinePoints} stroke={sparklineColor} />
-
-      {rawGuardrailNote && (
-        <div className="flex items-start gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-          <span>{rawGuardrailNote}</span>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
         <span title={formatExactTimestamp(timestamp)}>Updated {formatRelativeTime(timestamp)}</span>

@@ -9,7 +9,6 @@ import {
   Moon,
   Radio,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   Sun,
   Volume2,
@@ -254,7 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="flex items-start gap-2.5">
                   <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[var(--warning)]" />
                   <div>
-                    <strong>Cloudflare API unreachable:</strong> Retrying automatically. Missing sensor values stay marked <em>Unavailable</em> (never 0).
+                    <strong>Cloudflare API unreachable:</strong> Retrying automatically.
                   </div>
                 </div>
               </div>
@@ -262,16 +261,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {children}
           </main>
-
-          {/* Subtle Safety Disclaimer Footer */}
-          <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-4 py-3 pb-20 sm:px-6 lg:pb-3">
-            <div className="mx-auto flex max-w-[1400px] items-start gap-2 text-xs text-[var(--text-muted)]">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
-              <span>
-                Educational air-quality &amp; environmental prototype — does not replace a certified medical device or standalone life-safety CO alarm. If symptoms occur, move to fresh air immediately.
-              </span>
-            </div>
-          </footer>
         </div>
       </div>
 

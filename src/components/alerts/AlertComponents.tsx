@@ -50,11 +50,6 @@ export function AlertRow({
             </span>
             {getSeverityBadge(alert.severity)}
             {getStatusBadge(alert.status)}
-            {alert.isPrototypeRule && (
-              <span className="rounded-md bg-[var(--warning-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warning)]">
-                Prototype Rule
-              </span>
-            )}
           </div>
 
           <h4 className="text-sm font-semibold text-[var(--text-primary)]">{alert.title}</h4>

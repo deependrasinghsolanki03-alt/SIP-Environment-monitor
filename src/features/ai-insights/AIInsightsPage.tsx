@@ -6,13 +6,12 @@ import {
   HelpCircle,
   ListChecks,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   Users,
 } from 'lucide-react';
 import { fetchAiReports, requestAiAnalysisApi } from '@/api/endpoints';
 import { assessmentBadge } from '@/components/ai/AIComponents';
-import { BentoSkeleton, StatusBadge } from '@/components/ui/Primitives';
+import { BentoSkeleton } from '@/components/ui/Primitives';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
 
@@ -49,7 +48,7 @@ export function AIInsightsPage() {
             Environmental Health Insights
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Structured server-side AI explanations via Cloudflare Worker — zero API keys stored in browser.
+            Automated analysis of environmental readings, trends, and recommended actions.
           </p>
         </div>
       </div>
@@ -127,10 +126,6 @@ export function AIInsightsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {assessmentBadge(activeReport.assessment)}
-                <StatusBadge tone="accent" label={`Confidence: ${activeReport.confidence}`} />
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
-                  Informational — Not a Medical Diagnosis
-                </span>
               </div>
               <span className="mono-tabular text-xs text-[var(--text-muted)]">
                 {formatExactTimestamp(activeReport.generatedAt)}
@@ -220,22 +215,6 @@ export function AIInsightsPage() {
                 <li key={act}>{act}</li>
               ))}
             </ol>
-          </section>
-
-          {/* 7. Confidence & Sensor Limitations */}
-          <section className="rounded-[20px] border border-[var(--warning)]/35 bg-[var(--warning-bg)] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--warning)]">
-                <ShieldAlert className="h-4.5 w-4.5" />
-                <span>Confidence &amp; Sensor Limitations</span>
-              </h3>
-              <StatusBadge tone="warning" label={`Confidence: ${activeReport.confidence}`} />
-            </div>
-            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-[var(--text-primary)]">
-              {activeReport.limitations.map((lim) => (
-                <li key={lim}>{lim}</li>
-              ))}
-            </ul>
           </section>
         </div>
       ) : (

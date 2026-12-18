@@ -82,7 +82,7 @@ export function AnalyticsPage() {
             Analytics &amp; Trends
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Zoomable ECharts waveforms for all 6 hardware channels with authentic gap breaks (<code>connectNulls: false</code>) and vertical alarm markers.
+            Zoomable ECharts waveforms for all 6 hardware channels with threshold and alarm markers.
           </p>
         </div>
 
@@ -293,7 +293,7 @@ export function AnalyticsPage() {
               {(sensorFilter === 'all' || sensorFilter === 'mq7') && (
                 <TimeSeriesChart
                   title="MQ-7 CO-Related Signal (GPIO34)"
-                  subtitle="Raw sensor reading — not calibrated CO ppm"
+                  subtitle="Analog response signal (Raw ADC)"
                   unit="Raw ADC"
                   yAxisTitle="Raw ADC"
                   tag="RAW ADC"
@@ -313,7 +313,7 @@ export function AnalyticsPage() {
               {(sensorFilter === 'all' || sensorFilter === 'mq135') && (
                 <TimeSeriesChart
                   title="MQ-135 Air Quality Response (GPIO35)"
-                  subtitle="Relative Raw ADC response (Not calibrated AQI)"
+                  subtitle="Broad air-response signal (Raw ADC)"
                   unit="Raw ADC"
                   yAxisTitle="Raw ADC"
                   tag="RAW ADC"

@@ -91,15 +91,12 @@ export function evaluateGasStatus(
   if (sensor === 'mq7') {
     if (raw >= settings.mq7DangerAdc) return { tone: 'danger', label: 'Critical Spike' };
     if (raw >= settings.mq7WarningAdc) return { tone: 'warning', label: 'Signal Rising' };
-    if (!reading.calibrated) return { tone: 'offline', label: 'Uncalibrated Raw' };
-    return { tone: 'safe', label: 'Calibrated Normal' };
+    return { tone: 'safe', label: 'Normal' };
   }
 
   if (raw >= settings.mq135DangerAdc) return { tone: 'danger', label: 'Hazardous Spike' };
   if (raw >= settings.mq135WarningAdc) return { tone: 'warning', label: 'Elevated Index' };
-  return reading.calibrated
-    ? { tone: 'safe', label: 'Calibrated Normal' }
-    : { tone: 'offline', label: 'Relative Baseline' };
+  return { tone: 'safe', label: 'Normal' };
 }
 
 /**

@@ -269,14 +269,12 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
           sparklinePoints={sparklines.mq135}
           sparklineColor="#5E746E"
           timestamp={mq135?.timestamp ?? latestReadings?.timestamp}
-          isRawSignal
-          rawGuardrailNote="Broad MOx air-response signal (Not calibrated AQI or PM2.5)."
         />
 
         <BentoMetricCard
           title="CO-Related Sensor"
           icon={SENSOR_ICONS.mq7}
-          sourceTag={mq7?.calibrated ? 'MQ-7 · Calibrated' : 'MQ-7 · GPIO34 · Uncalibrated'}
+          sourceTag="MQ-7 · GPIO34"
           value={mq7?.status === 'online' || mq7?.status === 'warming_up' ? mq7.raw_adc : null}
           unit="Raw ADC"
           decimals={0}
@@ -289,8 +287,6 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
           sparklinePoints={sparklines.mq7}
           sparklineColor="#7A5C7E"
           timestamp={mq7?.timestamp ?? latestReadings?.timestamp}
-          isRawSignal
-          rawGuardrailNote="Raw sensor reading — not CO ppm. Always pair with a certified standalone CO alarm."
         />
       </section>
 
