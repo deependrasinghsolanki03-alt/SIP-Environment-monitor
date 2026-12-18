@@ -75,6 +75,11 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
     },
   });
 
+  const derived = useMemo(
+    () => computeAllDerivedAnalytics(latestReadings, historySeedQuery.data, settings),
+    [latestReadings, historySeedQuery.data, settings],
+  );
+
   const handleManualRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ['latest-telemetry'] });
     queryClient.invalidateQueries({ queryKey: ['alerts'] });
@@ -135,10 +140,6 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
 
   const latestReport = reportsQuery.data?.[0] ?? null;
   const sensorErrors = (deviceStatusQuery.data?.hardware ?? []).filter((hw) => hw.errorMessage);
-  const derived = useMemo(
-    () => computeAllDerivedAnalytics(latestReadings, historySeedQuery.data, settings),
-    [latestReadings, historySeedQuery.data, settings],
-  );
 
   return (
     <div className="space-y-6">

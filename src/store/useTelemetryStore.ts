@@ -41,11 +41,28 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
 const SETTINGS_KEY = 'sylvamonitor.v2.settings';
 const THEME_KEY = 'sylvamonitor.theme';
 
+function sanitizeSettings(raw: Partial<DashboardSettings> | null | undefined): DashboardSettings {
+  const merged = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
+  return {
+    ...merged,
+    deviceName:
+      typeof merged.deviceName === 'string' && merged.deviceName.trim()
+        ? merged.deviceName.trim()
+        : DEFAULT_SETTINGS.deviceName,
+    apiBaseUrl: typeof merged.apiBaseUrl === 'string' ? merged.apiBaseUrl : '',
+    wsUrl: typeof merged.wsUrl === 'string' ? merged.wsUrl : '',
+    pollingIntervalSec:
+      typeof merged.pollingIntervalSec === 'number' && Number.isFinite(merged.pollingIntervalSec) && merged.pollingIntervalSec > 0
+        ? merged.pollingIntervalSec
+        : DEFAULT_SETTINGS.pollingIntervalSec,
+  };
+}
+
 function loadInitialSettings(): DashboardSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<DashboardSettings>) };
+    return sanitizeSettings(JSON.parse(raw) as Partial<DashboardSettings>);
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -274,12 +291,13 @@ export const useTelemetryStore = create<TelemetryStore>()(
     setSelectedReportId: (selectedReportId) => set({ selectedReportId }),
 
     updateSettings: (next) => {
+      const clean = sanitizeSettings(next);
       try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(clean));
       } catch {
         // Ignore storage errors
       }
-      set({ settings: next });
+      set({ settings: clean });
     },
   })),
 );

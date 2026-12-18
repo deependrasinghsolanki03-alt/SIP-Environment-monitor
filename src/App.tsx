@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Suspense, lazy, useEffect } from 'react';
+import { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect } from 'react';
 import { acknowledgeAlertApi, fetchAlerts, fetchLatestReadings, fetchSettingsApi } from '@/api/endpoints';
 import { telemetrySocket } from '@/api/socket';
 import { AlertDrawer } from '@/components/alerts/AlertComponents';
@@ -65,17 +65,19 @@ function DashboardRoot() {
     }
   }, [route]);
 
+  const wsUrl = (settings.wsUrl ?? '').trim();
+
   // Manage optional WebSocket stream (Cloudflare Workers uses live REST polling by default)
   useEffect(() => {
     clearTelemetry();
-    if (settings.wsUrl.trim()) {
-      telemetrySocket.connect(settings.wsUrl);
+    if (wsUrl) {
+      telemetrySocket.connect(wsUrl);
     } else {
       telemetrySocket.disconnect();
       setWsStatus('reconnecting', 0);
     }
     return () => telemetrySocket.disconnect();
-  }, [settings.wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
+  }, [wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
 
   // Sync persisted thresholds from Cloudflare D1
   const settingsQuery = useQuery({
@@ -104,17 +106,17 @@ function DashboardRoot() {
   useEffect(() => {
     if (latestQuery.data) {
       ingestLatestTelemetry(latestQuery.data);
-      if (!settings.wsUrl.trim()) {
+      if (!wsUrl) {
         setWsStatus('connected', 0);
       }
-    } else if (!settings.wsUrl.trim() && latestQuery.isError) {
+    } else if (!wsUrl && latestQuery.isError) {
       setWsStatus('reconnecting', latestQuery.failureCount);
     }
   }, [
     latestQuery.data,
     latestQuery.isError,
     latestQuery.failureCount,
-    settings.wsUrl,
+    wsUrl,
     ingestLatestTelemetry,
     setWsStatus,
   ]);
@@ -171,10 +173,57 @@ function DashboardRoot() {
   );
 }
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class DashboardErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, message: error?.message || 'Unexpected rendering error' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Dashboard render error:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6 text-[var(--text-primary)]">
+          <div className="bento-card max-w-md space-y-3 p-6 text-center">
+            <h2 className="text-lg font-semibold">Display Recovery Needed</h2>
+            <p className="text-xs text-[var(--text-secondary)]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  localStorage.removeItem('sylvamonitor.v2.settings');
+                } catch {
+                  // ignore
+                }
+                window.location.reload();
+              }}
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Reload Dashboard
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <DashboardRoot />
+      <DashboardErrorBoundary>
+        <DashboardRoot />
+      </DashboardErrorBoundary>
     </QueryClientProvider>
   );
 }
