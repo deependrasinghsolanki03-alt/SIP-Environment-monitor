@@ -2,8 +2,14 @@ const DEFAULT_WORKER_URL =
   'https://smart-environment-api.deependrasinghsolanki03.workers.dev';
 
 async function readRawBody(req) {
-  if (req.body !== undefined) {
-    return typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      return req.body.length > 0 ? req.body : undefined;
+    }
+    if (typeof req.body === 'object' && Object.keys(req.body).length === 0) {
+      return undefined;
+    }
+    return JSON.stringify(req.body);
   }
   const chunks = [];
   for await (const chunk of req) {
@@ -31,10 +37,13 @@ export default async function handler(req, res) {
 
   const reqUrl = new URL(req.url || '/', 'http://localhost');
   const rawPathParam = req.query?.path ?? reqUrl.searchParams.get('path') ?? '';
-  const pathStr = Array.isArray(rawPathParam)
+  const pathFromQuery = Array.isArray(rawPathParam)
     ? rawPathParam.join('/')
     : String(rawPathParam);
-  const cleanSubPath = pathStr.replace(/^\/+/, '');
+  const pathFromUrl = reqUrl.pathname.startsWith('/api/v1/')
+    ? reqUrl.pathname.slice('/api/v1/'.length)
+    : '';
+  const cleanSubPath = (pathFromQuery || pathFromUrl).replace(/^\/+/, '');
 
   if (
     !cleanSubPath ||

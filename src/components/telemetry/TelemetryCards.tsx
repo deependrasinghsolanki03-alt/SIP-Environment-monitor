@@ -121,15 +121,18 @@ export function HeroAirStatusCard({
     : 0;
 
   const hasDanger = dangerAlarms.length > 0;
+  const hasStaleOnly = Boolean(latest) && onlineCount === 0;
   const hasWarning = activeAlerts.some((a) => a.severity === 'warning' || a.severity === 'critical') || disagreement.hasAnyDisagreement;
 
   const heroStatus: StatusInfo = !latest
     ? { tone: 'offline', label: wsStatus === 'reconnecting' ? 'Reconnecting Stream' : 'Awaiting Telemetry' }
     : hasDanger
       ? { tone: 'danger', label: 'Immediate Ventilation Advised' }
-      : hasWarning
-        ? { tone: 'warning', label: 'Elevated Readings Observed' }
-        : { tone: 'safe', label: 'Indoor Environment Calm' };
+      : hasStaleOnly
+        ? { tone: 'warning', label: 'Device Offline / Stale' }
+        : hasWarning
+          ? { tone: 'warning', label: 'Elevated Readings Observed' }
+          : { tone: 'safe', label: 'Indoor Environment Calm' };
 
   return (
     <section
@@ -153,9 +156,11 @@ export function HeroAirStatusCard({
           <h2 className="font-[var(--font-display)] text-2xl font-medium tracking-tight text-[var(--text-primary)] sm:text-3xl">
             {hasDanger
               ? 'Hazardous signal spike detected around monitored space.'
-              : latest
-                ? 'Ambient climate & air-response channels are streaming live.'
-                : 'Awaiting live telemetry from Cloudflare D1 API.'}
+              : hasStaleOnly
+                ? 'ESP32 telemetry is stale — awaiting fresh upload.'
+                : latest
+                  ? 'Ambient climate & air-response channels are streaming live.'
+                  : 'Awaiting live telemetry from Cloudflare D1 API.'}
           </h2>
 
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">

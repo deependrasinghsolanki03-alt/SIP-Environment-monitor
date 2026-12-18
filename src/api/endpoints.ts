@@ -669,6 +669,17 @@ export async function fetchDeviceStatus(settings: DashboardSettings): Promise<De
   });
 }
 
+export async function fetchSettingsApi(
+  settings: DashboardSettings,
+): Promise<DashboardSettings> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return settings;
+  }
+  return apiRequest<DashboardSettings>(withDeviceQuery('/api/v1/settings', settings), {
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
 export async function saveSettingsApi(
   next: DashboardSettings,
 ): Promise<DashboardSettings> {

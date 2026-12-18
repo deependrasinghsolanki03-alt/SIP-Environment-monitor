@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, lazy, useEffect } from 'react';
-import { acknowledgeAlertApi, fetchAlerts, fetchLatestReadings } from '@/api/endpoints';
+import { acknowledgeAlertApi, fetchAlerts, fetchLatestReadings, fetchSettingsApi } from '@/api/endpoints';
 import { telemetrySocket } from '@/api/socket';
 import { AlertDrawer } from '@/components/alerts/AlertComponents';
 import { AppShell } from '@/components/layout/AppShell';
@@ -45,6 +45,7 @@ function DashboardRoot() {
   const clearTelemetry = useTelemetryStore((s) => s.clearTelemetry);
   const setLiveAlerts = useTelemetryStore((s) => s.setLiveAlerts);
   const setWsStatus = useTelemetryStore((s) => s.setWsStatus);
+  const updateSettings = useTelemetryStore((s) => s.updateSettings);
   const liveAlerts = useTelemetryStore((s) => s.liveAlerts);
   const alertDrawerOpen = useTelemetryStore((s) => s.alertDrawerOpen);
   const setAlertDrawerOpen = useTelemetryStore((s) => s.setAlertDrawerOpen);
@@ -82,6 +83,24 @@ function DashboardRoot() {
     }
     return () => telemetrySocket.disconnect();
   }, [dataMode, settings.wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
+
+  // Sync persisted thresholds from Cloudflare D1 when live
+  const settingsQuery = useQuery({
+    queryKey: ['remote-settings', dataMode, settings.deviceName],
+    queryFn: () => fetchSettingsApi(settings),
+    enabled: dataMode === 'live',
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (dataMode === 'live' && settingsQuery.data) {
+      updateSettings({
+        ...settingsQuery.data,
+        apiBaseUrl: settings.apiBaseUrl,
+        wsUrl: settings.wsUrl,
+      });
+    }
+  }, [dataMode, settingsQuery.data, settings.apiBaseUrl, settings.wsUrl, updateSettings]);
 
   // Poll Cloudflare Worker / Vercel API proxy
   const latestQuery = useQuery({

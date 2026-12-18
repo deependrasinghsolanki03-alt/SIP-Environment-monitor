@@ -16,6 +16,17 @@ const RANGE_OPTIONS: Array<{ key: AnalyticsRange; label: string }> = [
   { key: 'CUSTOM', label: 'Custom' },
 ];
 
+type SensorFilter = 'all' | 'temperature' | 'humidity' | 'pressure' | 'mq7' | 'mq135';
+
+const SENSOR_FILTERS: Array<{ key: SensorFilter; label: string }> = [
+  { key: 'all', label: 'All Sensors' },
+  { key: 'temperature', label: 'Temperature' },
+  { key: 'humidity', label: 'Humidity' },
+  { key: 'pressure', label: 'Pressure' },
+  { key: 'mq7', label: 'MQ-7' },
+  { key: 'mq135', label: 'MQ-135' },
+];
+
 export function AnalyticsPage() {
   const range = useTelemetryStore((s) => s.analyticsRange);
   const setRange = useTelemetryStore((s) => s.setAnalyticsRange);
@@ -23,6 +34,7 @@ export function AnalyticsPage() {
   const dataMode = useTelemetryStore((s) => s.dataMode);
   const simScenario = useTelemetryStore((s) => s.simScenario);
 
+  const [sensorFilter, setSensorFilter] = useState<SensorFilter>('all');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [appliedCustom, setAppliedCustom] = useState<{ start?: string; end?: string }>({});
@@ -111,6 +123,24 @@ export function AnalyticsPage() {
           ))}
         </div>
 
+        <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-1">
+          {SENSOR_FILTERS.map((sf) => (
+            <button
+              key={sf.key}
+              type="button"
+              onClick={() => setSensorFilter(sf.key)}
+              className={cn(
+                'rounded-xl px-3 py-1.5 text-xs font-semibold transition',
+                sensorFilter === sf.key
+                  ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+              )}
+            >
+              {sf.label}
+            </button>
+          ))}
+        </div>
+
         {range === 'CUSTOM' && (
           <form
             className="flex flex-wrap items-center gap-2"
@@ -165,110 +195,134 @@ export function AnalyticsPage() {
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-5 lg:grid-cols-2">
-            <TimeSeriesChart
-              title="BMP280 Temperature (°C)"
-              subtitle="I2C barometric sensor temperature trace"
-              unit="°C"
-              yAxisTitle="°C"
-              tag="BMP280"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                { name: 'BMP280 Temp', color: '#2D7A6E', data: toPoints((p) => p.bmp280_temp_c) },
-              ]}
-            />
+          {(sensorFilter === 'all' || sensorFilter === 'temperature') && (
+            <div className="grid gap-5 lg:grid-cols-2">
+              <TimeSeriesChart
+                title="BMP280 Temperature (°C)"
+                subtitle="I2C barometric sensor temperature trace"
+                unit="°C"
+                yAxisTitle="°C"
+                tag="BMP280"
+                downsampled={downsampled}
+                alertMarkers={markers}
+                series={[
+                  { name: 'BMP280 Temp', color: '#2D7A6E', data: toPoints((p) => p.bmp280_temp_c) },
+                ]}
+              />
 
-            <TimeSeriesChart
-              title="DHT11 Temperature (°C)"
-              subtitle="Digital single-wire GPIO4 temperature trace"
-              unit="°C"
-              yAxisTitle="°C"
-              tag="DHT11"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                { name: 'DHT11 Temp', color: '#D97706', data: toPoints((p) => p.dht11_temp_c) },
-              ]}
-            />
-          </div>
+              <TimeSeriesChart
+                title="DHT11 Temperature (°C)"
+                subtitle="Digital single-wire GPIO4 temperature trace"
+                unit="°C"
+                yAxisTitle="°C"
+                tag="DHT11"
+                downsampled={downsampled}
+                alertMarkers={markers}
+                series={[
+                  { name: 'DHT11 Temp', color: '#D97706', data: toPoints((p) => p.dht11_temp_c) },
+                ]}
+              />
+            </div>
+          )}
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <TimeSeriesChart
-              title="DHT11 Relative Humidity (% RH)"
-              subtitle="Sole humidity sensor (BMP280 does not measure humidity)"
-              unit="% RH"
-              yAxisTitle="% RH"
-              tag="DHT11"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                {
-                  name: 'DHT11 Humidity',
-                  color: '#2D7A6E',
-                  areaColor: 'rgba(45, 122, 110, 0.10)',
-                  data: toPoints((p) => p.dht11_humidity_rh),
-                },
-              ]}
-            />
+          {(sensorFilter === 'all' || sensorFilter === 'humidity' || sensorFilter === 'pressure') && (
+            <div
+              className={cn(
+                'grid gap-5',
+                sensorFilter === 'all' ? 'lg:grid-cols-2' : 'grid-cols-1',
+              )}
+            >
+              {(sensorFilter === 'all' || sensorFilter === 'humidity') && (
+                <TimeSeriesChart
+                  title="DHT11 Relative Humidity (% RH)"
+                  subtitle="Sole humidity sensor (BMP280 does not measure humidity)"
+                  unit="% RH"
+                  yAxisTitle="% RH"
+                  tag="DHT11"
+                  downsampled={downsampled}
+                  alertMarkers={markers}
+                  series={[
+                    {
+                      name: 'DHT11 Humidity',
+                      color: '#2D7A6E',
+                      areaColor: 'rgba(45, 122, 110, 0.10)',
+                      data: toPoints((p) => p.dht11_humidity_rh),
+                    },
+                  ]}
+                />
+              )}
 
-            <TimeSeriesChart
-              title="BMP280 Atmospheric Pressure (hPa)"
-              subtitle="Barometric pressure trend with pinch/slider zoom"
-              unit="hPa"
-              yAxisTitle="hPa"
-              tag="BMP280"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                {
-                  name: 'BMP280 Pressure',
-                  color: '#4A6FA5',
-                  areaColor: 'rgba(74, 111, 165, 0.10)',
-                  data: toPoints((p) => p.bmp280_pressure_hpa),
-                },
-              ]}
-            />
-          </div>
+              {(sensorFilter === 'all' || sensorFilter === 'pressure') && (
+                <TimeSeriesChart
+                  title="BMP280 Atmospheric Pressure (hPa)"
+                  subtitle="Barometric pressure trend with pinch/slider zoom"
+                  unit="hPa"
+                  yAxisTitle="hPa"
+                  tag="BMP280"
+                  downsampled={downsampled}
+                  alertMarkers={markers}
+                  series={[
+                    {
+                      name: 'BMP280 Pressure',
+                      color: '#4A6FA5',
+                      areaColor: 'rgba(74, 111, 165, 0.10)',
+                      data: toPoints((p) => p.bmp280_pressure_hpa),
+                    },
+                  ]}
+                />
+              )}
+            </div>
+          )}
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <TimeSeriesChart
-              title="MQ-7 CO-Related Signal (GPIO34)"
-              subtitle="Raw sensor reading — not calibrated CO ppm"
-              unit="Raw ADC"
-              yAxisTitle="Raw ADC"
-              tag="RAW ADC"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                {
-                  name: 'MQ-7 Raw ADC',
-                  color: '#7A5C7E',
-                  areaColor: 'rgba(122, 92, 126, 0.10)',
-                  data: toPoints((p) => p.mq7_raw_adc),
-                },
-              ]}
-            />
+          {(sensorFilter === 'all' || sensorFilter === 'mq7' || sensorFilter === 'mq135') && (
+            <div
+              className={cn(
+                'grid gap-5',
+                sensorFilter === 'all' ? 'lg:grid-cols-2' : 'grid-cols-1',
+              )}
+            >
+              {(sensorFilter === 'all' || sensorFilter === 'mq7') && (
+                <TimeSeriesChart
+                  title="MQ-7 CO-Related Signal (GPIO34)"
+                  subtitle="Raw sensor reading — not calibrated CO ppm"
+                  unit="Raw ADC"
+                  yAxisTitle="Raw ADC"
+                  tag="RAW ADC"
+                  downsampled={downsampled}
+                  alertMarkers={markers}
+                  series={[
+                    {
+                      name: 'MQ-7 Raw ADC',
+                      color: '#7A5C7E',
+                      areaColor: 'rgba(122, 92, 126, 0.10)',
+                      data: toPoints((p) => p.mq7_raw_adc),
+                    },
+                  ]}
+                />
+              )}
 
-            <TimeSeriesChart
-              title="MQ-135 Air Quality Response (GPIO35)"
-              subtitle="Relative Raw ADC response (Not calibrated AQI)"
-              unit="Raw ADC"
-              yAxisTitle="Raw ADC"
-              tag="RAW ADC"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              baselineValue={settings.mq135BaselineAdc}
-              series={[
-                {
-                  name: 'MQ-135 Raw ADC',
-                  color: '#516660',
-                  areaColor: 'rgba(81, 102, 96, 0.10)',
-                  data: toPoints((p) => p.mq135_raw_adc),
-                },
-              ]}
-            />
-          </div>
+              {(sensorFilter === 'all' || sensorFilter === 'mq135') && (
+                <TimeSeriesChart
+                  title="MQ-135 Air Quality Response (GPIO35)"
+                  subtitle="Relative Raw ADC response (Not calibrated AQI)"
+                  unit="Raw ADC"
+                  yAxisTitle="Raw ADC"
+                  tag="RAW ADC"
+                  downsampled={downsampled}
+                  alertMarkers={markers}
+                  baselineValue={settings.mq135BaselineAdc}
+                  series={[
+                    {
+                      name: 'MQ-135 Raw ADC',
+                      color: '#516660',
+                      areaColor: 'rgba(81, 102, 96, 0.10)',
+                      data: toPoints((p) => p.mq135_raw_adc),
+                    },
+                  ]}
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

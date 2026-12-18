@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CircuitBoard,
   Cpu,
@@ -27,6 +27,7 @@ function moduleBadge(status: SensorStatus) {
 }
 
 export function DevicesSettingsPage() {
+  const queryClient = useQueryClient();
   const settings = useTelemetryStore((s) => s.settings);
   const updateSettings = useTelemetryStore((s) => s.updateSettings);
   const theme = useTelemetryStore((s) => s.theme);
@@ -50,6 +51,7 @@ export function DevicesSettingsPage() {
     mutationFn: (next: DashboardSettings) => saveSettingsApi(next),
     onSuccess: (saved) => {
       updateSettings(saved);
+      queryClient.invalidateQueries({ queryKey: ['remote-settings'] });
       setSavedNotice('Configuration saved.');
       setTimeout(() => setSavedNotice(null), 3200);
     },
@@ -252,6 +254,32 @@ export function DevicesSettingsPage() {
                   className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
               </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Polling Interval (sec)</span>
+                <input
+                  type="number"
+                  min={2}
+                  max={60}
+                  value={draft.pollingIntervalSec}
+                  onChange={(e) =>
+                    setDraft({ ...draft, pollingIntervalSec: Math.max(2, Number(e.target.value) || 5) })
+                  }
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Offline Stale Timeout (sec)</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={300}
+                  value={draft.staleTimeoutSec}
+                  onChange={(e) =>
+                    setDraft({ ...draft, staleTimeoutSec: Math.max(10, Number(e.target.value) || 30) })
+                  }
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
             </div>
           </section>
 
@@ -326,12 +354,67 @@ export function DevicesSettingsPage() {
                 />
               </label>
               <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Humidity High (% RH)</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={draft.humidityHighRh}
+                  onChange={(e) => setDraft({ ...draft, humidityHighRh: Number(e.target.value) })}
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Humidity Low (% RH)</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={draft.humidityLowRh}
+                  onChange={(e) => setDraft({ ...draft, humidityLowRh: Number(e.target.value) })}
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>MQ-135 Baseline (ADC)</span>
+                <input
+                  type="number"
+                  value={draft.mq135BaselineAdc}
+                  onChange={(e) => setDraft({ ...draft, mq135BaselineAdc: Number(e.target.value) })}
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
                 <span>Backend API Base URL</span>
                 <input
                   type="url"
                   placeholder="Leave blank for Vercel / Vite proxy"
                   value={draft.apiBaseUrl}
                   onChange={(e) => setDraft({ ...draft, apiBaseUrl: e.target.value })}
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Polling Interval (sec)</span>
+                <input
+                  type="number"
+                  min={2}
+                  max={60}
+                  value={draft.pollingIntervalSec}
+                  onChange={(e) =>
+                    setDraft({ ...draft, pollingIntervalSec: Math.max(2, Number(e.target.value) || 5) })
+                  }
+                  className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
+                <span>Offline Stale Timeout (sec)</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={300}
+                  value={draft.staleTimeoutSec}
+                  onChange={(e) =>
+                    setDraft({ ...draft, staleTimeoutSec: Math.max(10, Number(e.target.value) || 30) })
+                  }
                   className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
               </label>

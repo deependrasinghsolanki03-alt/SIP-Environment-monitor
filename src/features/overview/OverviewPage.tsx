@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
 import {
   fetchAiReports,
+  fetchDeviceStatus,
   fetchHistory,
   requestAiAnalysisApi,
 } from '@/api/endpoints';
@@ -61,6 +62,11 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
     queryFn: () => fetchAiReports(settings),
   });
 
+  const deviceStatusQuery = useQuery({
+    queryKey: ['device-status', dataMode, simScenario, settings.deviceName],
+    queryFn: () => fetchDeviceStatus(settings),
+  });
+
   const generateMutation = useMutation({
     mutationFn: () => requestAiAnalysisApi(settings),
     onSuccess: (report) => {
@@ -97,19 +103,28 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   const disagreement = evaluateDisagreement(latestReadings, settings);
   const activeAlerts = liveAlerts.filter((a) => a.status === 'active');
 
-  const tempVal = bmp?.status === 'online' ? bmp.temperature_c : dht?.temperature_c;
-  const tempSource = bmp?.status === 'online' ? 'BMP280' : dht?.status === 'online' ? 'DHT11' : 'BMP280 / DHT11';
+  const tempVal =
+    bmp?.status === 'online' || bmp?.status === 'stale'
+      ? bmp.temperature_c
+      : dht?.temperature_c;
+  const tempSource =
+    bmp?.status === 'online' || bmp?.status === 'stale'
+      ? 'BMP280'
+      : dht?.status === 'online' || dht?.status === 'stale'
+        ? 'DHT11'
+        : 'BMP280 / DHT11';
   const tempStatus = evaluateClimateStatus(
     'temperature',
     tempVal,
-    bmp?.status === 'online' ? bmp.status : dht?.status ?? 'offline',
+    bmp?.status === 'online' || bmp?.status === 'stale' ? bmp.status : dht?.status ?? 'offline',
     settings,
   );
 
   const humVal = dht?.humidity_rh;
   const humStatus = evaluateClimateStatus('humidity', humVal, dht?.status ?? 'offline', settings);
 
-  const pressStatus = evaluateClimateStatus('pressure', bmp?.pressure_hpa, bmp?.status ?? 'offline', settings);
+  const pressVal = bmp?.status === 'online' || bmp?.status === 'stale' ? bmp.pressure_hpa : null;
+  const pressStatus = evaluateClimateStatus('pressure', pressVal, bmp?.status ?? 'offline', settings);
   const mq135Status = evaluateGasStatus('mq135', mq135, settings);
   const mq7Status = evaluateGasStatus('mq7', mq7, settings);
 
@@ -119,6 +134,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
       : undefined;
 
   const latestReport = reportsQuery.data?.[0] ?? null;
+  const sensorErrors = (deviceStatusQuery.data?.hardware ?? []).filter((hw) => hw.errorMessage);
 
   return (
     <div className="space-y-6">
@@ -156,6 +172,23 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
         disagreement={disagreement}
         onOpenAlerts={() => setAlertDrawerOpen(true)}
       />
+
+      {sensorErrors.length > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-2xl border border-[var(--warning)]/35 bg-[var(--warning-bg)] px-4 py-3 text-xs text-[var(--text-primary)]"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
+          <div className="space-y-1">
+            <div className="font-semibold">Sensor Error Diagnostics</div>
+            {sensorErrors.map((hw) => (
+              <div key={hw.id} className="font-mono">
+                {hw.name}: {hw.errorMessage}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Primary Bento Telemetry Grid (3 columns on xl) */}
       <section aria-label="Measured Environmental Channels" className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -202,7 +235,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
           title="Atmospheric Pressure"
           icon={SENSOR_ICONS.pressure}
           sourceTag="BMP280"
-          value={bmp?.status === 'online' ? bmp.pressure_hpa : null}
+          value={pressVal}
           unit="hPa"
           decimals={2}
           delta={bmp?.delta_pressure_hpa}

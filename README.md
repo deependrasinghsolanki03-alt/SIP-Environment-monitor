@@ -8,6 +8,7 @@ AI-powered ESP32 Environmental Monitoring & Health Impact Dashboard backed by Cl
    - `CLOUDFLARE_WORKER_URL` = `https://smart-environment-api.deependrasinghsolanki03.workers.dev`
    - `DEVICE_TOKEN` = *(your private Cloudflare Worker `DEVICE_TOKEN` secret)*
 3. Deploy — `/api/v1/*` routes securely through `api/proxy.js` on Vercel without exposing secrets to the browser.
+4. For the **AI Health Impact Advisor**, add `GROQ_API_KEY` (recommended free tier) or `GEMINI_API_KEY` in **Cloudflare Worker → `smart-environment-api` → Settings → Variables and Secrets**.
 
 ## Local Live Development
 Create `.env.local` (gitignored) from `.env.example` and run:
