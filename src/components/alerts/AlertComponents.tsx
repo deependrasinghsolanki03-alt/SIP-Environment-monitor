@@ -225,7 +225,9 @@ export function AlarmModal({
                 </div>
                 <div className="col-span-2">
                   <div className="text-[var(--text-muted)] uppercase">Rule Expression</div>
-                  <div className="mono-tabular mt-1 font-medium text-[var(--text-primary)]">{alert.rule}</div>
+                  <div className="mono-tabular mt-1 font-medium text-[var(--text-primary)]">
+                    {alert.rule.replace(/\s*\(Uncalibrated\)/gi, '')}
+                  </div>
                 </div>
               </div>
 

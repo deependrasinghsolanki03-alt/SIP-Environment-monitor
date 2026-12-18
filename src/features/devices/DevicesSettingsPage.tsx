@@ -72,7 +72,7 @@ export function DevicesSettingsPage() {
           Device Health &amp; Settings
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          ESP32 diagnostics, sensor calibration flags, alarm thresholds, notifications, and Light/Dark theme.
+          ESP32 diagnostics, sensor health, alarm thresholds, notifications, and Light/Dark theme.
         </p>
       </div>
 
@@ -144,7 +144,10 @@ export function DevicesSettingsPage() {
                 {moduleBadge(hw.status)}
               </div>
               <div className="mt-3 text-xs text-[var(--text-secondary)]">
-                <strong>State:</strong> {hw.calibrationLabel}
+                <strong>State:</strong>{' '}
+                {hw.calibrationLabel
+                  .replace(/\s*\(Uncalibrated[^)]*\)/gi, '')
+                  .replace(/Uncalibrated Raw ADC\s*\([^)]*\)/gi, 'Active Analog ADC1 (Raw ADC)')}
               </div>
               {hw.errorMessage && (
                 <div className="mt-2 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-1.5 font-mono text-[11px] text-[var(--danger)]">

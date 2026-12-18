@@ -1,15 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity,
   AlertOctagon,
-  ClipboardList,
-  HeartPulse,
   HelpCircle,
   ListChecks,
   RefreshCw,
   Shield,
   Sparkles,
-  Users,
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { fetchAiReports, fetchHistory, requestAiAnalysisApi } from '@/api/endpoints';
@@ -19,45 +15,25 @@ import { useTelemetryStore } from '@/store/useTelemetryStore';
 import type { AIImpactMatrixItem } from '@/types/telemetry';
 import { computeAllDerivedAnalytics } from '@/utils/derivedAnalytics';
 import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
-import {
-  buildLiveHarmImpactBreakdown,
-  getEnrichedHealthNarratives,
-} from '@/utils/healthImpact';
+import { buildLiveHarmImpactBreakdown } from '@/utils/healthImpact';
 
 function impactSeverityBadge(severity: AIImpactMatrixItem['severity']) {
-  if (severity === 'high') return <StatusBadge tone="danger" label="High Impact Risk" />;
-  if (severity === 'moderate') return <StatusBadge tone="warning" label="Elevated Watch" />;
-  return <StatusBadge tone="safe" label="Normal Band" />;
+  if (severity === 'high') return <StatusBadge tone="danger" label="High Risk" />;
+  if (severity === 'moderate') return <StatusBadge tone="warning" label="Moderate" />;
+  return <StatusBadge tone="safe" label="Normal" />;
 }
 
-function HarmBreakdownGrid({
-  items,
-  sourceLabel,
-}: {
-  items: AIImpactMatrixItem[];
-  sourceLabel: string;
-}) {
+function HarmBreakdownGrid({ items }: { items: AIImpactMatrixItem[] }) {
   if (items.length === 0) return null;
 
   return (
-    <section className="bento-card p-6" aria-label="Harm & Health Impact Breakdown">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-            <Shield className="h-4.5 w-4.5 text-[var(--accent)]" />
-            <span>What Can Harm Whom &amp; Expected Effects</span>
-          </h3>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Factor-by-factor breakdown showing current sensor status, high-risk groups, possible health effects, and immediate steps.
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
-          <Activity className="h-3 w-3 text-[var(--accent)]" />
-          <span>{sourceLabel}</span>
-        </span>
-      </div>
+    <section className="bento-card p-5" aria-label="Harm & Risk Summary">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+        <Shield className="h-4.5 w-4.5 text-[var(--accent)]" />
+        <span>Key Risks &amp; Who Is Affected</span>
+      </h3>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-3 grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => {
           const borderTone =
             item.severity === 'high'
@@ -67,8 +43,8 @@ function HarmBreakdownGrid({
                 : 'border-[var(--border-subtle)] bg-[var(--bg-card-elevated)]';
 
           return (
-            <article key={item.factor} className={`rounded-2xl border p-4 space-y-3 ${borderTone}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
+            <article key={item.factor} className={`rounded-2xl border p-3.5 space-y-2 ${borderTone}`}>
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h4 className="text-sm font-semibold text-[var(--text-primary)]">{item.factor}</h4>
                   {item.currentSignal && (
@@ -80,24 +56,24 @@ function HarmBreakdownGrid({
                 {impactSeverityBadge(item.severity)}
               </div>
 
-              <div className="space-y-2 text-xs leading-relaxed">
+              <div className="space-y-1 text-xs leading-snug">
                 {item.affectsWho && (
-                  <div>
-                    <span className="font-semibold text-[var(--text-primary)]">Who faces higher risk: </span>
+                  <p>
+                    <strong className="text-[var(--text-primary)]">Affects: </strong>
                     <span className="text-[var(--text-secondary)]">{item.affectsWho}</span>
-                  </div>
+                  </p>
                 )}
                 {item.potentialHarm && (
-                  <div>
-                    <span className="font-semibold text-[var(--text-primary)]">What can happen: </span>
+                  <p>
+                    <strong className="text-[var(--text-primary)]">Harm: </strong>
                     <span className="text-[var(--text-secondary)]">{item.potentialHarm}</span>
-                  </div>
+                  </p>
                 )}
                 {item.action && (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 px-3 py-2">
-                    <span className="font-semibold text-[var(--accent)]">What to do: </span>
+                  <p className="pt-0.5">
+                    <strong className="text-[var(--accent)]">Fix: </strong>
                     <span className="text-[var(--text-primary)]">{item.action}</span>
-                  </div>
+                  </p>
                 )}
               </div>
             </article>
@@ -147,36 +123,35 @@ export function AIInsightsPage() {
     [latestReadings, analytics, settings],
   );
 
-  const hasAiMatrix = Boolean(activeReport?.impactMatrix && activeReport.impactMatrix.length > 0);
-  const matrixItems = hasAiMatrix ? activeReport!.impactMatrix! : liveBreakdown;
-  const enrichedHealth = useMemo(
-    () =>
-      getEnrichedHealthNarratives(
-        matrixItems,
-        activeReport?.healthImplications,
-        activeReport?.vulnerableGroups,
-      ),
-    [matrixItems, activeReport?.healthImplications, activeReport?.vulnerableGroups],
-  );
+  const matrixItems =
+    activeReport?.impactMatrix && activeReport.impactMatrix.length > 0
+      ? activeReport.impactMatrix.slice(0, 3)
+      : liveBreakdown;
+
+  const shortCauses = (
+    activeReport?.possibleCauses?.length
+      ? activeReport.possibleCauses
+      : activeReport?.observations ?? []
+  ).slice(0, 3);
+
+  const shortActions = (activeReport?.recommendedActions ?? []).slice(0, 3);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-bold tracking-widest text-[var(--accent)] uppercase">
-            AI Health Impact Advisor
-          </div>
-          <h1 className="font-[var(--font-display)] text-2xl font-medium tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            Environmental Health Insights
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Automated analysis of environmental readings, trends, and recommended actions.
-          </p>
+    <div className="space-y-5">
+      <div>
+        <div className="text-[11px] font-bold tracking-widest text-[var(--accent)] uppercase">
+          AI Health Impact Advisor
         </div>
+        <h1 className="font-[var(--font-display)] text-2xl font-medium tracking-tight text-[var(--text-primary)] sm:text-3xl">
+          Environmental Health Insights
+        </h1>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          Quick summary of active risks, affected groups, and actions.
+        </p>
       </div>
 
       {/* Studio Controls */}
-      <section className="bento-card flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[var(--accent-soft)] to-[var(--bg-card)] p-5">
+      <section className="bento-card flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[var(--accent-soft)] to-[var(--bg-card)] p-4">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -189,7 +164,7 @@ export function AIInsightsPage() {
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
-            <span>{analyzeMutation.isPending ? 'Running Backend Analysis…' : 'Generate Fresh Insight'}</span>
+            <span>{analyzeMutation.isPending ? 'Analyzing…' : 'Generate Fresh Insight'}</span>
           </button>
 
           {reports.length > 1 && (
@@ -213,9 +188,6 @@ export function AIInsightsPage() {
             <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono">
               {activeReport.windowLabel}
             </span>
-            <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono">
-              {activeReport.model}
-            </span>
           </div>
         )}
       </section>
@@ -226,131 +198,75 @@ export function AIInsightsPage() {
           <div>
             <strong>AI Analysis Failed:</strong>{' '}
             {analyzeMutation.error instanceof Error ? analyzeMutation.error.message : 'Unable to reach AI endpoint.'}
-            <p className="mt-1 text-xs opacity-90">
-              Hardware streams and rule-based alarms remain fully operational.
-            </p>
           </div>
         </div>
       )}
 
       {analyzeMutation.isPending || reportsQuery.isLoading ? (
         <div className="space-y-4">
-          <BentoSkeleton className="h-36 w-full" />
-          <div className="grid gap-5 md:grid-cols-2">
-            <BentoSkeleton className="h-52" />
-            <BentoSkeleton className="h-52" />
+          <BentoSkeleton className="h-32 w-full" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <BentoSkeleton className="h-40" />
+            <BentoSkeleton className="h-40" />
           </div>
         </div>
       ) : activeReport ? (
-        <div className="space-y-5">
-          {/* 1. Status & Summary */}
-          <section className="bento-card bg-gradient-to-br from-[var(--accent-soft)] via-[var(--bg-card)] to-[var(--bg-card)] p-6">
+        <div className="space-y-4">
+          {/* 1. Concise Summary */}
+          <section className="bento-card bg-gradient-to-br from-[var(--accent-soft)] via-[var(--bg-card)] to-[var(--bg-card)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {assessmentBadge(activeReport.assessment)}
-              </div>
+              {assessmentBadge(activeReport.assessment)}
               <span className="mono-tabular text-xs text-[var(--text-muted)]">
                 {formatExactTimestamp(activeReport.generatedAt)}
               </span>
             </div>
-            <h2 className="mt-3 font-[var(--font-display)] text-2xl font-medium text-[var(--text-primary)]">
+            <h2 className="mt-2.5 font-[var(--font-display)] text-xl font-medium text-[var(--text-primary)] sm:text-2xl">
               {activeReport.headline}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
               {activeReport.summary}
             </p>
-            {activeReport.persistenceSummary && (
-              <p className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2 text-xs text-[var(--text-secondary)]">
-                <strong>Condition Persistence:</strong> {activeReport.persistenceSummary}
-              </p>
-            )}
           </section>
 
-          {/* Factor-by-Factor Harm & Health Risk Breakdown */}
-          <HarmBreakdownGrid
-            items={matrixItems}
-            sourceLabel={hasAiMatrix ? 'AI Risk Matrix' : 'Live Telemetry Guide'}
-          />
+          {/* 2. Short Harm & Risk Highlights */}
+          <HarmBreakdownGrid items={matrixItems} />
 
-          {/* 2 & 3. Key Observations vs Possible Causes */}
-          <div className="grid gap-5 md:grid-cols-2">
-            <section className="bento-card p-6">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-                <ClipboardList className="h-4.5 w-4.5 text-[var(--accent)]" />
-                <span>Verified Sensor Observations</span>
-              </h3>
-              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                {activeReport.observations.map((obs) => (
-                  <li key={obs}>{obs}</li>
-                ))}
-              </ul>
-            </section>
-
-            <section className="bento-card p-6">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-                <HelpCircle className="h-4.5 w-4.5 text-[var(--accent)]" />
-                <span>Possible Explanations &amp; Context</span>
-              </h3>
-              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                {activeReport.possibleCauses.map((cause) => (
-                  <li key={cause}>{cause}</li>
-                ))}
-              </ul>
-            </section>
-          </div>
-
-          {/* 4 & 5. Health Implications & Vulnerable Groups */}
-          {(enrichedHealth.implications.length > 0 || enrichedHealth.vulnerableGroups.length > 0) && (
-            <div className="grid gap-5 md:grid-cols-2">
-              {enrichedHealth.implications.length > 0 && (
-                <section className="bento-card p-6">
+          {/* 3. Concise Causes & Quick Actions */}
+          {(shortCauses.length > 0 || shortActions.length > 0) && (
+            <div className="grid gap-4 md:grid-cols-2">
+              {shortCauses.length > 0 && (
+                <section className="bento-card p-5">
                   <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-                    <HeartPulse className="h-4.5 w-4.5 text-[var(--accent)]" />
-                    <span>Potential Health Implications</span>
+                    <HelpCircle className="h-4.5 w-4.5 text-[var(--accent)]" />
+                    <span>Why It&apos;s Happening</span>
                   </h3>
-                  <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                    {enrichedHealth.implications.map((item) => (
-                      <li key={item}>{item}</li>
+                  <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm text-[var(--text-secondary)]">
+                    {shortCauses.map((cause) => (
+                      <li key={cause}>{cause}</li>
                     ))}
                   </ul>
                 </section>
               )}
 
-              {enrichedHealth.vulnerableGroups.length > 0 && (
-                <section className="bento-card p-6">
+              {shortActions.length > 0 && (
+                <section className="bento-card p-5">
                   <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-                    <Users className="h-4.5 w-4.5 text-[var(--accent)]" />
-                    <span>Potentially Vulnerable Groups</span>
+                    <ListChecks className="h-4.5 w-4.5 text-[var(--accent)]" />
+                    <span>What To Do</span>
                   </h3>
-                  <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                    {enrichedHealth.vulnerableGroups.map((group) => (
-                      <li key={group}>{group}</li>
+                  <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-sm text-[var(--text-primary)]">
+                    {shortActions.map((act) => (
+                      <li key={act}>{act}</li>
                     ))}
-                  </ul>
+                  </ol>
                 </section>
               )}
             </div>
           )}
-
-          {/* 6. Recommended Actions */}
-          <section className="bento-card p-6">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-              <ListChecks className="h-4.5 w-4.5 text-[var(--accent)]" />
-              <span>Recommended Preventive Actions</span>
-            </h3>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-[var(--text-primary)]">
-              {activeReport.recommendedActions.map((act) => (
-                <li key={act}>{act}</li>
-              ))}
-            </ol>
-          </section>
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="bento-card p-6 text-center text-sm text-[var(--text-muted)]">
-            No AI insights reports available yet. Click <strong>Generate Fresh Insight</strong> once connected — live harm and risk guidance is shown below from your current readings.
-          </div>
-          <HarmBreakdownGrid items={liveBreakdown} sourceLabel="Live Telemetry Guide" />
+        <div className="space-y-4">
+          <HarmBreakdownGrid items={liveBreakdown} />
         </div>
       )}
     </div>
