@@ -7,7 +7,6 @@ import {
   LineChart,
   Menu,
   Moon,
-  Radio,
   RefreshCw,
   Sparkles,
   Sun,
@@ -140,24 +139,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               })}
             </nav>
           </div>
-
-          {/* Live Cloudflare D1 Status Footer */}
-          {!sidebarCollapsed && (
-            <div className="border-t border-[var(--border-subtle)] p-4">
-              <div className="space-y-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-3.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-                  <span>Telemetry Stream</span>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--safe-bg)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--safe)] uppercase">
-                    <Radio className="h-3 w-3" />
-                    <span>LIVE D1</span>
-                  </span>
-                </div>
-                <div className="mono-tabular text-[11px] text-[var(--text-muted)]">
-                  Poll: {settings.pollingIntervalSec}s · {latestReadings?.deviceId ?? settings.deviceName}
-                </div>
-              </div>
-            </div>
-          )}
         </aside>
 
         {/* Main Column */}
