@@ -16,7 +16,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit & { baseUrl?: string; timeoutMs?: number } = {},
 ): Promise<T> {
-  const { baseUrl = '', timeoutMs = 5000, headers, ...fetchOpts } = options;
+  const { baseUrl = '', timeoutMs = 15000, headers, ...fetchOpts } = options;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
