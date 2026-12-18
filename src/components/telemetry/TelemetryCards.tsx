@@ -185,8 +185,8 @@ export function HeroAirStatusCard({
               Stream Link
             </div>
             <div className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
-              <Radio className={cn('h-4 w-4', wsStatus === 'connected' || wsStatus === 'simulated' ? 'text-[var(--safe)]' : 'text-[var(--warning)]')} />
-              <span className="capitalize">{wsStatus === 'simulated' ? 'Preview' : wsStatus}</span>
+              <Radio className={cn('h-4 w-4', wsStatus === 'connected' ? 'text-[var(--safe)]' : 'text-[var(--warning)]')} />
+              <span className="capitalize">{wsStatus}</span>
             </div>
           </div>
 

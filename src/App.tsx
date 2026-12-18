@@ -38,8 +38,6 @@ function DashboardRoot() {
   const qc = useQueryClient();
   const route = useTelemetryStore((s) => s.route);
   const setRoute = useTelemetryStore((s) => s.setRoute);
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
   const settings = useTelemetryStore((s) => s.settings);
   const ingestLatestTelemetry = useTelemetryStore((s) => s.ingestLatestTelemetry);
   const clearTelemetry = useTelemetryStore((s) => s.clearTelemetry);
@@ -67,44 +65,38 @@ function DashboardRoot() {
     }
   }, [route]);
 
-  // Manage optional WebSocket stream (Cloudflare Workers uses REST polling by default)
+  // Manage optional WebSocket stream (Cloudflare Workers uses live REST polling by default)
   useEffect(() => {
-    if (dataMode === 'live') {
-      clearTelemetry();
-      if (settings.wsUrl.trim()) {
-        telemetrySocket.connect(settings.wsUrl);
-      } else {
-        telemetrySocket.disconnect();
-        setWsStatus('reconnecting', 0);
-      }
+    clearTelemetry();
+    if (settings.wsUrl.trim()) {
+      telemetrySocket.connect(settings.wsUrl);
     } else {
       telemetrySocket.disconnect();
-      setWsStatus('simulated', 0);
+      setWsStatus('reconnecting', 0);
     }
     return () => telemetrySocket.disconnect();
-  }, [dataMode, settings.wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
+  }, [settings.wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
 
-  // Sync persisted thresholds from Cloudflare D1 when live
+  // Sync persisted thresholds from Cloudflare D1
   const settingsQuery = useQuery({
-    queryKey: ['remote-settings', dataMode, settings.deviceName],
+    queryKey: ['remote-settings', settings.deviceName],
     queryFn: () => fetchSettingsApi(settings),
-    enabled: dataMode === 'live',
     staleTime: 60_000,
   });
 
   useEffect(() => {
-    if (dataMode === 'live' && settingsQuery.data) {
+    if (settingsQuery.data) {
       updateSettings({
         ...settingsQuery.data,
         apiBaseUrl: settings.apiBaseUrl,
         wsUrl: settings.wsUrl,
       });
     }
-  }, [dataMode, settingsQuery.data, settings.apiBaseUrl, settings.wsUrl, updateSettings]);
+  }, [settingsQuery.data, settings.apiBaseUrl, settings.wsUrl, updateSettings]);
 
-  // Poll Cloudflare Worker / Vercel API proxy
+  // Poll Cloudflare Worker / Vercel API proxy for real ESP32 data
   const latestQuery = useQuery({
-    queryKey: ['latest-telemetry', dataMode, simScenario, settings.deviceName],
+    queryKey: ['latest-telemetry', settings.deviceName],
     queryFn: () => fetchLatestReadings(settings),
     refetchInterval: Math.max(1500, settings.pollingIntervalSec * 1000),
   });
@@ -112,24 +104,23 @@ function DashboardRoot() {
   useEffect(() => {
     if (latestQuery.data) {
       ingestLatestTelemetry(latestQuery.data);
-      if (dataMode === 'live' && !settings.wsUrl.trim()) {
+      if (!settings.wsUrl.trim()) {
         setWsStatus('connected', 0);
       }
-    } else if (dataMode === 'live' && !settings.wsUrl.trim() && latestQuery.isError) {
+    } else if (!settings.wsUrl.trim() && latestQuery.isError) {
       setWsStatus('reconnecting', latestQuery.failureCount);
     }
   }, [
     latestQuery.data,
     latestQuery.isError,
     latestQuery.failureCount,
-    dataMode,
     settings.wsUrl,
     ingestLatestTelemetry,
     setWsStatus,
   ]);
 
   const alertsQuery = useQuery({
-    queryKey: ['alerts', dataMode, simScenario, settings.deviceName],
+    queryKey: ['alerts', settings.deviceName],
     queryFn: () => fetchAlerts(settings),
     refetchInterval: Math.max(2500, settings.pollingIntervalSec * 1000),
   });
@@ -137,10 +128,10 @@ function DashboardRoot() {
   useEffect(() => {
     if (alertsQuery.data) {
       setLiveAlerts(alertsQuery.data);
-    } else if (dataMode === 'live' && alertsQuery.isError) {
+    } else if (alertsQuery.isError) {
       setLiveAlerts([]);
     }
-  }, [alertsQuery.data, alertsQuery.isError, dataMode, setLiveAlerts]);
+  }, [alertsQuery.data, alertsQuery.isError, setLiveAlerts]);
 
   const drawerAckMutation = useMutation({
     mutationFn: (id: string) => acknowledgeAlertApi(id, settings),

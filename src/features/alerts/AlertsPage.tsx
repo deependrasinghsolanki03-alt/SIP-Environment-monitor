@@ -253,7 +253,7 @@ export function AlertsPage() {
           <BellOff className="h-7 w-7 text-[var(--text-muted)]" />
           <h3 className="mt-2 text-base font-semibold text-[var(--text-primary)]">No Matching Alerts</h3>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Adjust status or severity filters, or test a danger spike via Simulated Stream.
+            No recorded alerts match your current status or severity filters.
           </p>
         </div>
       ) : (

@@ -19,13 +19,11 @@ import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
 export function AIInsightsPage() {
   const queryClient = useQueryClient();
   const settings = useTelemetryStore((s) => s.settings);
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
   const selectedReportId = useTelemetryStore((s) => s.selectedReportId);
   const setSelectedReportId = useTelemetryStore((s) => s.setSelectedReportId);
 
   const reportsQuery = useQuery({
-    queryKey: ['ai-reports', dataMode, simScenario, settings.deviceName],
+    queryKey: ['ai-reports', settings.deviceName],
     queryFn: () => fetchAiReports(settings),
   });
 

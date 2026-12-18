@@ -21,11 +21,6 @@ export class TelemetrySocketManager {
     this.cleanupSocket();
 
     const store = useTelemetryStore.getState();
-    if (store.dataMode === 'simulated') {
-      store.setWsStatus('simulated', 0);
-      return;
-    }
-
     const url = this.resolveWsUrl(customWsUrl || store.settings.wsUrl, store.settings.apiBaseUrl);
     store.setWsStatus('reconnecting', this.attempt);
 
@@ -95,7 +90,7 @@ export class TelemetrySocketManager {
   }
 
   private scheduleReconnect(): void {
-    if (this.disposed || useTelemetryStore.getState().dataMode === 'simulated') return;
+    if (this.disposed) return;
     this.attempt += 1;
     const baseDelay = Math.min(15000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
     const jitter = Math.round(Math.random() * 450);

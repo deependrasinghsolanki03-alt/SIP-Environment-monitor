@@ -33,15 +33,13 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   const liveAlerts = useTelemetryStore((s) => s.liveAlerts);
   const activeDangerAlarms = useTelemetryStore((s) => s.activeDangerAlarms);
   const settings = useTelemetryStore((s) => s.settings);
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
   const setRoute = useTelemetryStore((s) => s.setRoute);
   const setAlertDrawerOpen = useTelemetryStore((s) => s.setAlertDrawerOpen);
   const setSelectedReportId = useTelemetryStore((s) => s.setSelectedReportId);
   const seedSparklines = useTelemetryStore((s) => s.seedSparklines);
 
   const historySeedQuery = useQuery({
-    queryKey: ['overview-sparkline-seed', dataMode, simScenario, settings.deviceName],
+    queryKey: ['overview-sparkline-seed', settings.deviceName],
     queryFn: () => fetchHistory('6H', settings),
   });
 
@@ -60,12 +58,12 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   }, [historySeedQuery.data, seedSparklines]);
 
   const reportsQuery = useQuery({
-    queryKey: ['ai-reports', dataMode, simScenario, settings.deviceName],
+    queryKey: ['ai-reports', settings.deviceName],
     queryFn: () => fetchAiReports(settings),
   });
 
   const deviceStatusQuery = useQuery({
-    queryKey: ['device-status', dataMode, simScenario, settings.deviceName],
+    queryKey: ['device-status', settings.deviceName],
     queryFn: () => fetchDeviceStatus(settings),
   });
 
@@ -83,7 +81,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
     queryClient.invalidateQueries({ queryKey: ['overview-sparkline-seed'] });
   };
 
-  if (isInitialLoading && !latestReadings && dataMode === 'simulated') {
+  if (isInitialLoading && !latestReadings) {
     return (
       <div className="space-y-6">
         <BentoSkeleton className="h-40 w-full" />

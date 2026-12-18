@@ -37,8 +37,6 @@ export function AnalyticsPage() {
   const setRange = useTelemetryStore((s) => s.setAnalyticsRange);
   const settings = useTelemetryStore((s) => s.settings);
   const latestReadings = useTelemetryStore((s) => s.latestReadings);
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
 
   const [sensorFilter, setSensorFilter] = useState<SensorFilter>('all');
   const [customStart, setCustomStart] = useState('');
@@ -47,7 +45,7 @@ export function AnalyticsPage() {
   const [exportError, setExportError] = useState<string | null>(null);
 
   const historyQuery = useQuery({
-    queryKey: ['history', range, appliedCustom.start, appliedCustom.end, dataMode, simScenario, settings.deviceName],
+    queryKey: ['history', range, appliedCustom.start, appliedCustom.end, settings.deviceName],
     queryFn: () => fetchHistory(range, settings, appliedCustom.start, appliedCustom.end),
   });
 
@@ -67,7 +65,7 @@ export function AnalyticsPage() {
   const handleCsvExport = async () => {
     setExportError(null);
     try {
-      await triggerCsvExport(range, settings, series);
+      await triggerCsvExport(range, settings);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'CSV export failed.');
     }
@@ -201,7 +199,7 @@ export function AnalyticsPage() {
             No Historical Telemetry Loaded
           </h3>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Wait for ESP32 readings in Cloudflare D1 or toggle <strong>Preview Simulated Stream</strong> in the sidebar to inspect interactive ECharts time-series.
+            No readings stored in Cloudflare D1 for the selected time range yet. Keep your ESP32 online or select another range.
           </p>
         </div>
       ) : (

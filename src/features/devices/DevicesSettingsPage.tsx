@@ -32,8 +32,6 @@ export function DevicesSettingsPage() {
   const updateSettings = useTelemetryStore((s) => s.updateSettings);
   const theme = useTelemetryStore((s) => s.theme);
   const setTheme = useTelemetryStore((s) => s.setTheme);
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
 
   const [draft, setDraft] = useState<DashboardSettings>(settings);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -43,7 +41,7 @@ export function DevicesSettingsPage() {
   }, [settings]);
 
   const deviceQuery = useQuery({
-    queryKey: ['device-status', dataMode, simScenario, settings.deviceName],
+    queryKey: ['device-status', settings.deviceName],
     queryFn: () => fetchDeviceStatus(settings),
   });
 

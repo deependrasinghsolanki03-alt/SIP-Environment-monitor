@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
-  FlaskConical,
   LayoutDashboard,
   LineChart,
   Menu,
@@ -21,7 +20,7 @@ import {
 import type { ReactNode } from 'react';
 import { DangerBanner } from '@/components/layout/DangerBanner';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
-import type { AppRoute, SimulationScenario } from '@/types/telemetry';
+import type { AppRoute } from '@/types/telemetry';
 import { cn } from '@/utils/cn';
 import { formatRelativeTime } from '@/utils/formatters';
 import { unlockAudioContext } from '@/utils/soundAlarm';
@@ -45,10 +44,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const setMobileMenuOpen = useTelemetryStore((s) => s.setMobileMenuOpen);
   const setAlertDrawerOpen = useTelemetryStore((s) => s.setAlertDrawerOpen);
 
-  const dataMode = useTelemetryStore((s) => s.dataMode);
-  const setDataMode = useTelemetryStore((s) => s.setDataMode);
-  const simScenario = useTelemetryStore((s) => s.simScenario);
-  const setSimScenario = useTelemetryStore((s) => s.setSimScenario);
   const wsStatus = useTelemetryStore((s) => s.wsStatus);
   const wsReconnectAttempt = useTelemetryStore((s) => s.wsReconnectAttempt);
   const latestReadings = useTelemetryStore((s) => s.latestReadings);
@@ -147,50 +142,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          {/* Data Mode / Scenario Switcher */}
+          {/* Live Cloudflare D1 Status Footer */}
           {!sidebarCollapsed && (
             <div className="border-t border-[var(--border-subtle)] p-4">
-              <div className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-3.5">
+              <div className="space-y-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-3.5">
                 <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                   <span>Telemetry Stream</span>
-                  <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] uppercase">
-                    {dataMode === 'simulated' ? 'SIMULATED' : 'LIVE API'}
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--safe-bg)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--safe)] uppercase">
+                    <Radio className="h-3 w-3" />
+                    <span>LIVE D1</span>
                   </span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudioContext();
-                    setDataMode(dataMode === 'simulated' ? 'live' : 'simulated');
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition',
-                    dataMode === 'simulated'
-                      ? 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]'
-                      : 'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]',
-                  )}
-                >
-                  {dataMode === 'simulated' ? <Radio className="h-3.5 w-3.5" /> : <FlaskConical className="h-3.5 w-3.5" />}
-                  <span>{dataMode === 'simulated' ? 'Return to Live Stream' : 'Preview Simulated Stream'}</span>
-                </button>
-
-                {dataMode === 'simulated' && (
-                  <select
-                    aria-label="Simulation scenario"
-                    value={simScenario}
-                    onChange={(e) => {
-                      unlockAudioContext();
-                      setSimScenario(e.target.value as SimulationScenario);
-                    }}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)]"
-                  >
-                    <option value="calm">Scenario: Calm Indoor</option>
-                    <option value="disagreement">Scenario: DHT11 Divergence</option>
-                    <option value="danger_spike">Scenario: MQ-7 Danger Spike</option>
-                    <option value="ai_outage">Scenario: AI Service Timeout</option>
-                  </select>
-                )}
+                <div className="mono-tabular text-[11px] text-[var(--text-muted)]">
+                  Poll: {settings.pollingIntervalSec}s · {latestReadings?.deviceId ?? settings.deviceName}
+                </div>
               </div>
             </div>
           )}
@@ -214,28 +179,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
                 <span>{latestReadings?.deviceId ?? settings.deviceName}</span>
               </span>
-
-              {dataMode === 'simulated' && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--warning)]/30 bg-[var(--warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--warning)]">
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Simulated Preview</span>
-                </span>
-              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* WebSocket Status Pill */}
+              {/* Live Connection Status Pill */}
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold">
-                {wsStatus === 'connected' || wsStatus === 'simulated' ? (
+                {wsStatus === 'connected' ? (
                   <>
                     <span className="h-2 w-2 rounded-full bg-[var(--safe)]" />
-                    <span className="text-[var(--safe)]">{wsStatus === 'simulated' ? 'Live Preview' : 'Connected'}</span>
+                    <span className="text-[var(--safe)]">Connected</span>
                   </>
                 ) : wsStatus === 'reconnecting' ? (
                   <>
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--warning)]" />
                     <span className="text-[var(--warning)]">
-                      Reconnecting…{wsReconnectAttempt > 0 ? ` (#${wsReconnectAttempt})` : ''}
+                      Connecting…{wsReconnectAttempt > 0 ? ` (#${wsReconnectAttempt})` : ''}
                     </span>
                   </>
                 ) : (
@@ -291,7 +249,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Page Content */}
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">
-            {dataMode === 'live' && wsStatus === 'reconnecting' && !latestReadings && (
+            {wsStatus === 'reconnecting' && !latestReadings && wsReconnectAttempt > 0 && (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--warning)]/30 bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--text-primary)]">
                 <div className="flex items-start gap-2.5">
                   <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[var(--warning)]" />
@@ -299,17 +257,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <strong>Cloudflare API unreachable:</strong> Retrying automatically. Missing sensor values stay marked <em>Unavailable</em> (never 0).
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudioContext();
-                    setDataMode('simulated');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
-                >
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  <span>Preview Simulated Stream</span>
-                </button>
               </div>
             )}
 

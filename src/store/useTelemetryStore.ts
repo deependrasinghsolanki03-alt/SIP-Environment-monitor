@@ -6,10 +6,8 @@ import type {
   AnalyticsRange,
   AppRoute,
   DashboardSettings,
-  DataSourceMode,
   LatestTelemetryPayload,
   RemoteBuzzerState,
-  SimulationScenario,
   SparklineBuffers,
   ThemeMode,
   WebSocketStatus,
@@ -71,34 +69,13 @@ const VALID_ROUTES = new Set<AppRoute>([
   'devices-settings',
 ]);
 
-const VALID_SCENARIOS = new Set<SimulationScenario>([
-  'calm',
-  'disagreement',
-  'danger_spike',
-  'ai_outage',
-]);
-
-function getInitialUrlState(): {
-  route: AppRoute;
-  dataMode: DataSourceMode;
-  simScenario: SimulationScenario;
-} {
+function getInitialRoute(): AppRoute {
   if (typeof window === 'undefined') {
-    return { route: 'overview', dataMode: 'live', simScenario: 'calm' };
+    return 'overview';
   }
-  const params = new URLSearchParams(window.location.search);
   const hash = window.location.hash.replace(/^#\/?/, '') as AppRoute;
-  const scen = params.get('scenario') as SimulationScenario | null;
-  const isPreview = params.get('preview') === '1';
-
-  return {
-    route: VALID_ROUTES.has(hash) ? hash : 'overview',
-    dataMode: isPreview ? 'simulated' : 'live',
-    simScenario: scen && VALID_SCENARIOS.has(scen) ? scen : 'calm',
-  };
+  return VALID_ROUTES.has(hash) ? hash : 'overview';
 }
-
-const initialUrl = getInitialUrlState();
 
 function appendPoint(buf: Array<number | null>, val: number | null, max = 28): Array<number | null> {
   const next = [...buf, val];
@@ -113,8 +90,6 @@ export interface TelemetryState {
   alertDrawerOpen: boolean;
   aiReportDrawerOpen: boolean;
 
-  dataMode: DataSourceMode;
-  simScenario: SimulationScenario;
   wsStatus: WebSocketStatus;
   wsReconnectAttempt: number;
 
@@ -140,8 +115,6 @@ export interface TelemetryActions {
   setAlertDrawerOpen: (open: boolean) => void;
   setAiReportDrawerOpen: (open: boolean) => void;
 
-  setDataMode: (mode: DataSourceMode) => void;
-  setSimScenario: (scenario: SimulationScenario) => void;
   setWsStatus: (status: WebSocketStatus, attempt?: number) => void;
   ingestLatestTelemetry: (payload: LatestTelemetryPayload) => void;
   setRemoteBuzzer: (state: RemoteBuzzerState | null) => void;
@@ -168,16 +141,14 @@ const EMPTY_SPARKLINES: SparklineBuffers = {
 
 export const useTelemetryStore = create<TelemetryStore>()(
   subscribeWithSelector((set, get) => ({
-    route: initialUrl.route,
+    route: getInitialRoute(),
     theme: loadInitialTheme(),
     sidebarCollapsed: false,
     mobileMenuOpen: false,
     alertDrawerOpen: false,
     aiReportDrawerOpen: false,
 
-    dataMode: initialUrl.dataMode,
-    simScenario: initialUrl.simScenario,
-    wsStatus: initialUrl.dataMode === 'simulated' ? 'simulated' : 'reconnecting',
+    wsStatus: 'reconnecting',
     wsReconnectAttempt: 0,
 
     latestReadings: null,
@@ -219,20 +190,6 @@ export const useTelemetryStore = create<TelemetryStore>()(
     setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
     setAlertDrawerOpen: (alertDrawerOpen) => set({ alertDrawerOpen }),
     setAiReportDrawerOpen: (aiReportDrawerOpen) => set({ aiReportDrawerOpen }),
-
-    setDataMode: (dataMode) =>
-      set({
-        dataMode,
-        wsStatus: dataMode === 'simulated' ? 'simulated' : 'reconnecting',
-        wsReconnectAttempt: 0,
-        acknowledgedDangerIds: {},
-      }),
-
-    setSimScenario: (simScenario) =>
-      set({
-        simScenario,
-        acknowledgedDangerIds: {},
-      }),
 
     setWsStatus: (wsStatus, attempt = 0) => set({ wsStatus, wsReconnectAttempt: attempt }),
 

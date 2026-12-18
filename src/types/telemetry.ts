@@ -7,19 +7,10 @@ export type AppRoute =
   | 'alerts'
   | 'devices-settings';
 
-export type DataSourceMode = 'live' | 'simulated';
-
-export type SimulationScenario =
-  | 'calm'
-  | 'disagreement'
-  | 'danger_spike'
-  | 'ai_outage';
-
 export type WebSocketStatus =
   | 'connected'
   | 'reconnecting'
-  | 'disconnected'
-  | 'simulated';
+  | 'disconnected';
 
 export type SensorStatus =
   | 'online'
