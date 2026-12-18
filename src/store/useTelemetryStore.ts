@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   deviceName: 'esp32-environment-01',
   apiBaseUrl: '',
   wsUrl: '',
-  pollingIntervalSec: 5,
+  pollingIntervalSec: 2,
   staleTimeoutSec: 30,
   tempWarningC: 29.0,
   tempDangerC: 36.0,

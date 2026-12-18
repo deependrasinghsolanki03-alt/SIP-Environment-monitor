@@ -80,6 +80,7 @@ export default async function handler(req, res) {
 
     res.status(upstreamResp.status);
     res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
     if (contentDisposition) {
       res.setHeader('Content-Disposition', contentDisposition);
     }

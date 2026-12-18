@@ -106,7 +106,7 @@ function DashboardRoot() {
   const latestQuery = useQuery({
     queryKey: ['latest-telemetry', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchLatestReadings(settings),
-    refetchInterval: Math.max(2000, settings.pollingIntervalSec * 1000),
+    refetchInterval: Math.max(1500, settings.pollingIntervalSec * 1000),
   });
 
   useEffect(() => {
@@ -131,7 +131,7 @@ function DashboardRoot() {
   const alertsQuery = useQuery({
     queryKey: ['alerts', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchAlerts(settings),
-    refetchInterval: Math.max(4000, settings.pollingIntervalSec * 1000),
+    refetchInterval: Math.max(2500, settings.pollingIntervalSec * 1000),
   });
 
   useEffect(() => {

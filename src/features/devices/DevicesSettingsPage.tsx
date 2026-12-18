@@ -258,11 +258,11 @@ export function DevicesSettingsPage() {
                 <span>Polling Interval (sec)</span>
                 <input
                   type="number"
-                  min={2}
+                  min={1}
                   max={60}
                   value={draft.pollingIntervalSec}
                   onChange={(e) =>
-                    setDraft({ ...draft, pollingIntervalSec: Math.max(2, Number(e.target.value) || 5) })
+                    setDraft({ ...draft, pollingIntervalSec: Math.max(1, Number(e.target.value) || 2) })
                   }
                   className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
@@ -396,11 +396,11 @@ export function DevicesSettingsPage() {
                 <span>Polling Interval (sec)</span>
                 <input
                   type="number"
-                  min={2}
+                  min={1}
                   max={60}
                   value={draft.pollingIntervalSec}
                   onChange={(e) =>
-                    setDraft({ ...draft, pollingIntervalSec: Math.max(2, Number(e.target.value) || 5) })
+                    setDraft({ ...draft, pollingIntervalSec: Math.max(1, Number(e.target.value) || 2) })
                   }
                   className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
