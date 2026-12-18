@@ -1,0 +1,628 @@
+import type {
+  AIReport,
+  AlertEvent,
+  AnalyticsRange,
+  DashboardSettings,
+  DeviceDiagnostics,
+  HistoryPoint,
+  HistoryResponse,
+  LatestTelemetryPayload,
+  SimulationScenario,
+} from '@/types/telemetry';
+import { useTelemetryStore } from '@/store/useTelemetryStore';
+import { apiRequest, buildApiUrl } from './client';
+
+/**
+ * Isolated Simulation Engine used strictly when dataMode === 'simulated'.
+ */
+class SimulationState {
+  tick = 0;
+  alerts: AlertEvent[] = [];
+  reports: AIReport[] = [];
+  lastScenario: SimulationScenario = 'calm';
+
+  constructor() {
+    this.resetForScenario('calm');
+  }
+
+  resetForScenario(scenario: SimulationScenario) {
+    this.lastScenario = scenario;
+    const now = Date.now();
+
+    if (scenario === 'danger_spike') {
+      this.alerts = [
+        {
+          id: 'ALT-312',
+          severity: 'critical',
+          status: 'active',
+          title: 'MQ-7 Critical Signal Spike (2,840 Raw ADC)',
+          sensor: 'MQ-7',
+          measuredValue: 2840,
+          unit: 'Raw ADC',
+          rule: 'Raw ADC >= 2,200 Danger Threshold',
+          isPrototypeRule: true,
+          timestamp: new Date(now - 90_000).toISOString(),
+          acknowledgedAt: null,
+          resolvedAt: null,
+          recommendedAction: 'Ventilate the area immediately, check combustion appliances, and verify with a certified CO alarm.',
+        },
+        {
+          id: 'ALT-311',
+          severity: 'warning',
+          status: 'active',
+          title: 'MQ-135 Broad Gas-Response Elevation',
+          sensor: 'MQ-135',
+          measuredValue: 2040,
+          unit: 'Raw ADC',
+          rule: 'Raw ADC >= 1,900 Danger Threshold',
+          isPrototypeRule: true,
+          timestamp: new Date(now - 140_000).toISOString(),
+          acknowledgedAt: null,
+          resolvedAt: null,
+          recommendedAction: 'Open windows for immediate cross-ventilation.',
+        },
+      ];
+    } else if (scenario === 'disagreement') {
+      this.alerts = [
+        {
+          id: 'ALT-308',
+          severity: 'warning',
+          status: 'active',
+          title: 'DHT11 vs. BME280 Sensor Disagreement Beyond Tolerance',
+          sensor: 'DHT11 / BME280',
+          measuredValue: 3.4,
+          unit: '°C delta',
+          rule: '|DHT11 - BME280| > 1.5 °C',
+          isPrototypeRule: false,
+          timestamp: new Date(now - 4 * 60_000).toISOString(),
+          acknowledgedAt: null,
+          resolvedAt: null,
+          recommendedAction: 'Inspect DHT11 placement near airflow or heat sources; never average diverging sensors.',
+        },
+      ];
+    } else {
+      this.alerts = [
+        {
+          id: 'ALT-304',
+          severity: 'warning',
+          status: 'active',
+          title: 'MQ-135 Mild Morning Cooking Response',
+          sensor: 'MQ-135',
+          measuredValue: 1385,
+          unit: 'Raw ADC',
+          rule: 'Raw ADC >= 1,350 Relative Index',
+          isPrototypeRule: true,
+          timestamp: new Date(now - 26 * 60_000).toISOString(),
+          acknowledgedAt: null,
+          resolvedAt: null,
+          recommendedAction: 'Ensure kitchen exhaust is active; monitor baseline recovery.',
+        },
+        {
+          id: 'ALT-301',
+          severity: 'info',
+          status: 'acknowledged',
+          title: 'Overnight Relative Humidity Reached Upper Margin',
+          sensor: 'BME280',
+          measuredValue: 67.4,
+          unit: '% RH',
+          rule: 'Approaching 68.0 % RH warning',
+          isPrototypeRule: false,
+          timestamp: new Date(now - 115 * 60_000).toISOString(),
+          acknowledgedAt: new Date(now - 90 * 60_000).toISOString(),
+          resolvedAt: null,
+          recommendedAction: 'Crack window trickle vent during sleep hours.',
+        },
+        {
+          id: 'ALT-297',
+          severity: 'info',
+          status: 'resolved',
+          title: 'Brief ESP32 Wi-Fi Roaming Gap',
+          sensor: 'ESP32 Node',
+          measuredValue: 110,
+          unit: 's offline',
+          rule: 'Heartbeat gap > 60s',
+          isPrototypeRule: false,
+          timestamp: new Date(now - 185 * 60_000).toISOString(),
+          acknowledgedAt: new Date(now - 180 * 60_000).toISOString(),
+          resolvedAt: new Date(now - 172 * 60_000).toISOString(),
+          recommendedAction: 'Connection restored cleanly.',
+        },
+      ];
+    }
+
+    this.reports = [
+      {
+        id: 'RPT-104',
+        generatedAt: new Date(now - 14 * 60_000).toISOString(),
+        windowLabel: 'Last 6H · 2,160 samples',
+        model: 'gemini-2.5-flash (Backend Proxy)',
+        assessment: scenario === 'danger_spike' ? 'Potential Concern' : scenario === 'disagreement' ? 'Attention' : 'Normal',
+        confidence: scenario === 'danger_spike' || scenario === 'disagreement' ? 'Low' : 'Medium',
+        headline:
+          scenario === 'danger_spike'
+            ? 'Sharp uncalibrated MQ-7 & MQ-135 raw ADC elevation requires immediate ventilation.'
+            : scenario === 'disagreement'
+              ? 'BME280 and DHT11 diverge beyond tolerance; inspect physical placement.'
+              : 'Balanced indoor temperature, humidity, and barometric pressure within safe bounds.',
+        summary:
+          scenario === 'danger_spike'
+            ? 'Both MQ-7 (2,840 ADC) and MQ-135 (2,040 ADC) rose well above baseline in the trailing window. Because MOx ADC readings are uncalibrated, verify with a certified standalone alarm while ventilating immediately.'
+            : 'Primary BME280 measurements remain steady at 23.4 °C, 49.6 % RH, and 1012.8 hPa. A short-lived morning MQ-135 peak cleared back toward baseline without persistence.',
+        observations: [
+          'BME280 Temperature tracked 22.4–24.0 °C across the 6H window.',
+          'BME280 Humidity averaged 50.2 % RH with nominal barometric pressure (1012.8 hPa).',
+          scenario === 'danger_spike'
+            ? 'MQ-7 surged to 2,840 Raw ADC alongside MQ-135 at 2,040 Raw ADC.'
+            : 'MQ-135 peaked briefly at 1,385 Raw ADC ~26m ago before settling near 945 ADC.',
+        ],
+        possibleCauses: [
+          scenario === 'danger_spike'
+            ? 'Unvented combustion exhaust, dense smoke, or concentrated solvent/cleaning vapors.'
+            : 'Routine indoor cooking vapors or outdoor air exchange triggering brief broad MOx sensitivity.',
+        ],
+        recommendedActions:
+          scenario === 'danger_spike'
+            ? [
+                'Open windows and exterior doors immediately for cross-ventilation.',
+                'Move occupants—especially children, older adults, and sensitive individuals—to fresh air.',
+                'Inspect any gas stove, heater, or combustion appliance and check a certified CO alarm.',
+              ]
+            : [
+                'Maintain routine air exchange during cooking or cleaning.',
+                'Keep a certified UL/EN carbon monoxide alarm operational near living/sleeping spaces.',
+              ],
+        limitations: [
+          'MQ-7 is uncalibrated (calibrated: false); raw ADC cannot confirm exact CO ppm.',
+          'MQ-135 responds broadly to multiple VOCs/gases and is not a calibrated AQI or PM2.5 sensor.',
+          'Historical charts omit interpolation (connectNulls: false) during the 12-minute Wi-Fi gap ~3h ago.',
+        ],
+      },
+      {
+        id: 'RPT-103',
+        generatedAt: new Date(now - 6 * 3600_000).toISOString(),
+        windowLabel: 'Last 24H · 8,640 samples',
+        model: 'gemini-2.5-flash (Backend Proxy)',
+        assessment: 'Attention',
+        confidence: 'High',
+        headline: 'Overnight bedroom humidity peaked at 67.4 % RH during low ventilation.',
+        summary: 'Relative humidity crept near 68 % RH overnight while room temperature cooled to 19.8 °C, returning cleanly to 49 % RH after morning ventilation.',
+        observations: [
+          'BME280 RH stayed above 64 % for 2h 15m overnight.',
+          'Both MQ-135 and MQ-7 stayed within ±6 % of baseline.',
+        ],
+        possibleCauses: ['Closed bedroom doors/windows overnight reducing passive moisture exchange.'],
+        recommendedActions: ['Enable trickle ventilation overnight to keep RH in the 40–55 % comfort zone.'],
+        limitations: ['MOx gas channels report relative raw ADC only.'],
+      },
+    ];
+  }
+
+  getLatest(settings: DashboardSettings): LatestTelemetryPayload {
+    this.tick += 1;
+    const scenario = useTelemetryStore.getState().simScenario;
+    if (scenario !== this.lastScenario) {
+      this.resetForScenario(scenario);
+    }
+
+    const now = Date.now();
+    const t = this.tick * 0.45;
+    const isDanger = scenario === 'danger_spike';
+    const isDisagree = scenario === 'disagreement';
+
+    const bmeTemp = Number((23.4 + Math.sin(t) * 0.25 + (isDanger ? 2.1 : 0)).toFixed(1));
+    const dhtTemp = Number((bmeTemp + (isDisagree ? 3.4 : 0.2)).toFixed(1));
+    const bmeHum = Number((49.8 + Math.cos(t * 0.7) * 0.8 - (isDanger ? 4.2 : 0)).toFixed(1));
+    const dhtHum = Number((bmeHum + (isDisagree ? 12.6 : 1.0)).toFixed(1));
+    const press = Number((1012.8 + Math.sin(t * 0.25) * 0.35).toFixed(1));
+
+    const mq135Raw = isDanger
+      ? Math.round(2040 + Math.sin(t * 1.4) * 35)
+      : Math.round(948 + Math.sin(t * 0.8) * 24);
+    const mq7Raw = isDanger
+      ? Math.round(2840 + Math.cos(t * 1.2) * 30)
+      : Math.round(318 + Math.cos(t * 0.6) * 10);
+
+    const ts = new Date(now - 2000).toISOString();
+
+    return {
+      deviceId: settings.deviceName || 'esp32-environment-01',
+      timestamp: ts,
+      rssi: -57 + Math.round(Math.sin(t) * 2),
+      sensors: {
+        bme280: {
+          status: 'online',
+          timestamp: ts,
+          temperature_c: bmeTemp,
+          humidity_rh: bmeHum,
+          pressure_hpa: press,
+          delta_temp_c: Number((Math.sin(t) * 0.3).toFixed(1)),
+          delta_humidity_rh: Number((Math.cos(t) * 0.5).toFixed(1)),
+          delta_pressure_hpa: Number((Math.sin(t * 0.3) * 0.2).toFixed(1)),
+          i2c_address: '0x76',
+        },
+        dht11: {
+          status: isDanger ? 'stale' : 'online',
+          timestamp: isDanger ? new Date(now - 46_000).toISOString() : ts,
+          temperature_c: isDanger ? null : dhtTemp,
+          humidity_rh: isDanger ? null : dhtHum,
+          delta_temp_c: isDanger ? null : Number((Math.sin(t) * 0.3).toFixed(1)),
+          delta_humidity_rh: isDanger ? null : Number((Math.cos(t) * 0.6).toFixed(1)),
+          gpio_pin: 'GPIO4',
+        },
+        mq135: {
+          status: 'online',
+          timestamp: ts,
+          raw_adc: mq135Raw,
+          baseline_adc: settings.mq135BaselineAdc,
+          relative_index: Number(((mq135Raw / Math.max(1, settings.mq135BaselineAdc)) * 100).toFixed(0)),
+          calibrated: false,
+          adc_channel: 'ADC1_CH6 (GPIO34)',
+        },
+        mq7: {
+          status: 'online',
+          timestamp: ts,
+          raw_adc: mq7Raw,
+          baseline_adc: 310,
+          relative_index: Number(((mq7Raw / 310) * 100).toFixed(0)),
+          calibrated: false,
+          adc_channel: 'ADC1_CH7 (GPIO35)',
+        },
+      },
+    };
+  }
+
+  getHistory(range: AnalyticsRange, customStart?: string, customEnd?: string): HistoryResponse {
+    const scenario = useTelemetryStore.getState().simScenario;
+    if (scenario !== this.lastScenario) {
+      this.resetForScenario(scenario);
+    }
+
+    const nowMs = Date.now();
+    const hoursMap: Record<Exclude<AnalyticsRange, 'CUSTOM'>, number> = {
+      '1H': 1,
+      '6H': 6,
+      '24H': 24,
+      '7D': 168,
+    };
+
+    let endMs = customEnd ? Date.parse(customEnd) : nowMs;
+    let startMs = customStart
+      ? Date.parse(customStart)
+      : endMs - (range === 'CUSTOM' ? 6 : hoursMap[range]) * 3600_000;
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || startMs >= endMs) {
+      endMs = nowMs;
+      startMs = nowMs - 6 * 3600_000;
+    }
+
+    const downsampled = range === '7D' || endMs - startMs > 48 * 3600_000;
+    const pointsCount = downsampled ? 110 : 68;
+    const stepMs = (endMs - startMs) / pointsCount;
+    const isDanger = scenario === 'danger_spike';
+    const isDisagree = scenario === 'disagreement';
+
+    const series: HistoryPoint[] = [];
+    for (let i = 0; i <= pointsCount; i += 1) {
+      const ts = new Date(Math.round(startMs + i * stepMs)).toISOString();
+      const frac = i / pointsCount;
+
+      // Authentic Wi-Fi outage gap demonstrating connectNulls: false
+      if (i >= Math.floor(pointsCount * 0.44) && i <= Math.floor(pointsCount * 0.49)) {
+        series.push({
+          timestamp: ts,
+          bme280_temp_c: null,
+          dht11_temp_c: null,
+          bme280_humidity_rh: null,
+          dht11_humidity_rh: null,
+          bme280_pressure_hpa: null,
+          mq135_raw_adc: null,
+          mq7_raw_adc: null,
+          quality: 'gap',
+        });
+        continue;
+      }
+
+      const wave = Math.sin(frac * Math.PI * 3.1);
+      const humLift = 7.2 * Math.exp(-Math.pow((frac - 0.14) / 0.14, 2));
+      const bmeT = Number((23.0 + wave * 0.9 + (isDanger && frac > 0.8 ? 2.0 : 0)).toFixed(1));
+      const dhtT = isDanger && frac > 0.88 ? null : Number((bmeT + (isDisagree ? 3.2 : 0.25)).toFixed(1));
+      const bmeH = Number((50.2 - wave * 3.2 + humLift).toFixed(1));
+      const dhtH = isDanger && frac > 0.88 ? null : Number((bmeH + (isDisagree ? 12.1 : 1.0)).toFixed(1));
+      const press = Number((1012.7 + Math.cos(frac * Math.PI * 2) * 1.2).toFixed(1));
+
+      let mq135 = Math.round(932 + Math.sin(frac * 9) * 32);
+      if (frac > 0.72 && frac < 0.82) mq135 += 420;
+      if (isDanger && frac > 0.84) mq135 = Math.round(1980 + Math.sin(frac * 22) * 85);
+
+      let mq7 = Math.round(315 + Math.cos(frac * 7) * 14);
+      if (isDanger && frac > 0.85) mq7 = Math.round(2790 + Math.cos(frac * 20) * 65);
+
+      series.push({
+        timestamp: ts,
+        bme280_temp_c: bmeT,
+        dht11_temp_c: dhtT,
+        bme280_humidity_rh: bmeH,
+        dht11_humidity_rh: dhtH,
+        bme280_pressure_hpa: press,
+        mq135_raw_adc: mq135,
+        mq7_raw_adc: mq7,
+        quality: isDisagree ? 'disagreement' : 'valid',
+      });
+    }
+
+    return {
+      range,
+      start: new Date(startMs).toISOString(),
+      end: new Date(endMs).toISOString(),
+      downsampled,
+      series,
+      alertMarkers: this.alerts
+        .filter((a) => {
+          const t = Date.parse(a.timestamp);
+          return t >= startMs && t <= endMs;
+        })
+        .map((a) => ({
+          id: a.id,
+          timestamp: a.timestamp,
+          label: a.id,
+          title: a.title,
+          severity: a.severity,
+        })),
+      persistence: {
+        hasActiveTrend: isDanger || isDisagree,
+        trendLabel: isDanger
+          ? 'Critical MQ-7 & MQ-135 Signal Escalation'
+          : isDisagree
+            ? 'DHT11 vs. BME280 Divergence Beyond Tolerance'
+            : 'No sustained anomaly active (Morning event cleared 26m ago)',
+        startedAt: isDanger
+          ? new Date(nowMs - 14 * 60_000).toISOString()
+          : isDisagree
+            ? new Date(nowMs - 19 * 60_000).toISOString()
+            : null,
+        durationLabel: isDanger ? '14m active' : isDisagree ? '19m active' : '0m active',
+      },
+    };
+  }
+
+  getDeviceStatus(settings: DashboardSettings): DeviceDiagnostics {
+    const scenario = useTelemetryStore.getState().simScenario;
+    const now = Date.now();
+    const isDanger = scenario === 'danger_spike';
+
+    return {
+      deviceId: settings.deviceName || 'esp32-environment-01',
+      status: 'online',
+      lastHeartbeat: new Date(now - 2000).toISOString(),
+      lastUpload: new Date(now - 2000).toISOString(),
+      wifiRssi: -57,
+      wifiSsid: 'Eucalyptus-Lab-IoT',
+      uptimeSeconds: 5 * 86400 + 7 * 3600 + 41 * 60 + this.tick * 5,
+      firmwareVersion: 'v2.1.0-ws',
+      freeHeapKb: 192,
+      sensorsOnlineCount: isDanger ? 3 : 4,
+      sensorsTotalCount: 4,
+      hardware: [
+        {
+          id: 'bme280',
+          name: 'BME280 Primary Climate Sensor',
+          bus: 'I2C (0x76)',
+          status: 'online',
+          calibrationLabel: 'Factory Calibrated Trim',
+          lastReadingAt: new Date(now - 2000).toISOString(),
+          errorMessage: null,
+        },
+        {
+          id: 'dht11',
+          name: 'DHT11 Secondary Comparison Sensor',
+          bus: 'Single-Wire GPIO4',
+          status: isDanger ? 'stale' : 'online',
+          calibrationLabel: isDanger ? 'Stale (>30s no checksum)' : 'Active Polling',
+          lastReadingAt: new Date(now - (isDanger ? 46_000 : 2000)).toISOString(),
+          errorMessage: isDanger ? 'ERR_DHT_TIMEOUT: No pulse ACK in trailing 46s window.' : null,
+        },
+        {
+          id: 'mq135',
+          name: 'MQ-135 Broad Gas-Response Sensor',
+          bus: 'ADC1_CH6 (GPIO34)',
+          status: 'online',
+          calibrationLabel: 'Uncalibrated Raw ADC · Baseline Set',
+          lastReadingAt: new Date(now - 2000).toISOString(),
+          errorMessage: null,
+        },
+        {
+          id: 'mq7',
+          name: 'MQ-7 CO-Related MOx Sensor',
+          bus: 'ADC1_CH7 (GPIO35)',
+          status: 'online',
+          calibrationLabel: 'Heater Cycling · Uncalibrated Raw ADC',
+          lastReadingAt: new Date(now - 2000).toISOString(),
+          errorMessage: null,
+        },
+      ],
+    };
+  }
+}
+
+export const simEngine = new SimulationState();
+
+export async function fetchLatestReadings(settings: DashboardSettings): Promise<LatestTelemetryPayload> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return simEngine.getLatest(settings);
+  }
+  return apiRequest<LatestTelemetryPayload>('/api/v1/readings/latest', {
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
+export async function fetchHistory(
+  range: AnalyticsRange,
+  settings: DashboardSettings,
+  customStart?: string,
+  customEnd?: string,
+): Promise<HistoryResponse> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return simEngine.getHistory(range, customStart, customEnd);
+  }
+  const qs = new URLSearchParams({ range });
+  if (customStart) qs.set('start', customStart);
+  if (customEnd) qs.set('end', customEnd);
+  return apiRequest<HistoryResponse>(`/api/v1/readings/history?${qs.toString()}`, {
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
+export async function fetchAlerts(settings: DashboardSettings): Promise<AlertEvent[]> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return simEngine.alerts.map((a) => ({ ...a }));
+  }
+  return apiRequest<AlertEvent[]>('/api/v1/alerts', { baseUrl: settings.apiBaseUrl });
+}
+
+export async function acknowledgeAlertApi(id: string, settings: DashboardSettings): Promise<AlertEvent> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    const found = simEngine.alerts.find((a) => a.id === id);
+    if (!found) throw new Error('Alert not found');
+    found.status = 'acknowledged';
+    found.acknowledgedAt = new Date().toISOString();
+    return { ...found };
+  }
+  return apiRequest<AlertEvent>(`/api/v1/alerts/${encodeURIComponent(id)}/acknowledge`, {
+    method: 'POST',
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
+export async function resolveAlertApi(id: string, settings: DashboardSettings): Promise<AlertEvent> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    const found = simEngine.alerts.find((a) => a.id === id);
+    if (!found) throw new Error('Alert not found');
+    found.status = 'resolved';
+    found.resolvedAt = new Date().toISOString();
+    return { ...found };
+  }
+  return apiRequest<AlertEvent>(`/api/v1/alerts/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
+export async function fetchAiReports(settings: DashboardSettings): Promise<AIReport[]> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return simEngine.reports.map((r) => ({ ...r }));
+  }
+  return apiRequest<AIReport[]>('/api/v1/ai/reports', { baseUrl: settings.apiBaseUrl });
+}
+
+export async function requestAiAnalysisApi(settings: DashboardSettings): Promise<AIReport> {
+  const { dataMode, simScenario } = useTelemetryStore.getState();
+  if (dataMode === 'simulated') {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    if (simScenario === 'ai_outage') {
+      throw new Error('Backend AI inference timed out (503). Rule-based alarms and hardware streams remain unaffected.');
+    }
+    const latest = simEngine.getLatest(settings);
+    const report: AIReport = {
+      id: `RPT-${105 + simEngine.reports.length}`,
+      generatedAt: new Date().toISOString(),
+      windowLabel: 'Last 6H · Fresh Snapshot',
+      model: 'gemini-2.5-flash (Backend Proxy)',
+      assessment: simScenario === 'danger_spike' ? 'Potential Concern' : simScenario === 'disagreement' ? 'Attention' : 'Normal',
+      confidence: simScenario === 'danger_spike' || simScenario === 'disagreement' ? 'Low' : 'Medium',
+      headline:
+        simScenario === 'danger_spike'
+          ? 'Critical MQ-7 & MQ-135 spikes observed — ventilate space immediately.'
+          : 'Live climate & gas-response telemetry generated fresh insight.',
+      summary: `BME280 reads ${latest.sensors.bme280.temperature_c ?? 'Unavailable'} °C and ${latest.sensors.bme280.humidity_rh ?? 'Unavailable'} % RH. MQ-135 is ${latest.sensors.mq135.raw_adc ?? 'Unavailable'} ADC; MQ-7 is ${latest.sensors.mq7.raw_adc ?? 'Unavailable'} ADC (uncalibrated).`,
+      observations: [
+        `BME280: ${latest.sensors.bme280.temperature_c ?? 'Unavailable'} °C, ${latest.sensors.bme280.humidity_rh ?? 'Unavailable'} % RH, ${latest.sensors.bme280.pressure_hpa ?? 'Unavailable'} hPa.`,
+        `MQ-135 Raw ADC: ${latest.sensors.mq135.raw_adc ?? 'Unavailable'} ADC.`,
+        `MQ-7 Raw ADC: ${latest.sensors.mq7.raw_adc ?? 'Unavailable'} ADC (not CO ppm).`,
+      ],
+      possibleCauses: [
+        simScenario === 'danger_spike'
+          ? 'Possible combustion exhaust, smoke, or elevated airborne VOCs.'
+          : 'Typical occupied room ventilation dynamics.',
+      ],
+      recommendedActions:
+        simScenario === 'danger_spike'
+          ? ['Open exterior ventilation immediately.', 'Verify with a certified CO alarm.']
+          : ['Continue normal room airflow.'],
+      limitations: [
+        'MQ-7 and MQ-135 are uncalibrated raw ADC outputs.',
+        'AI synthesis is informational and not a medical diagnosis.',
+      ],
+    };
+    simEngine.reports.unshift(report);
+    return report;
+  }
+
+  return apiRequest<AIReport>('/api/v1/ai/analyze', {
+    method: 'POST',
+    baseUrl: settings.apiBaseUrl,
+    timeoutMs: 18000,
+  });
+}
+
+export async function fetchDeviceStatus(settings: DashboardSettings): Promise<DeviceDiagnostics> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return simEngine.getDeviceStatus(settings);
+  }
+  return apiRequest<DeviceDiagnostics>('/api/v1/device/status', {
+    baseUrl: settings.apiBaseUrl,
+  });
+}
+
+export async function saveSettingsApi(
+  next: DashboardSettings,
+): Promise<DashboardSettings> {
+  if (useTelemetryStore.getState().dataMode === 'simulated') {
+    return next;
+  }
+  return apiRequest<DashboardSettings>('/api/v1/settings', {
+    method: 'PUT',
+    baseUrl: next.apiBaseUrl,
+    body: JSON.stringify(next),
+  });
+}
+
+export function triggerCsvExport(
+  range: AnalyticsRange,
+  settings: DashboardSettings,
+  series: HistoryPoint[],
+): void {
+  if (useTelemetryStore.getState().dataMode === 'live') {
+    const qs = new URLSearchParams({ range });
+    const url = buildApiUrl(`/api/v1/export/csv?${qs.toString()}`, settings.apiBaseUrl);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `sylvamonitor-${range.toLowerCase()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return;
+  }
+
+  const header = 'timestamp,bme280_temp_c,dht11_temp_c,bme280_humidity_rh,dht11_humidity_rh,bme280_pressure_hpa,mq135_raw_adc,mq7_raw_adc,quality';
+  const rows = series.map((p) =>
+    [
+      p.timestamp,
+      p.bme280_temp_c ?? 'Unavailable',
+      p.dht11_temp_c ?? 'Unavailable',
+      p.bme280_humidity_rh ?? 'Unavailable',
+      p.dht11_humidity_rh ?? 'Unavailable',
+      p.bme280_pressure_hpa ?? 'Unavailable',
+      p.mq135_raw_adc ?? 'Unavailable',
+      p.mq7_raw_adc ?? 'Unavailable',
+      p.quality,
+    ].join(','),
+  );
+  const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = `sylvamonitor-simulated-${range.toLowerCase()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
