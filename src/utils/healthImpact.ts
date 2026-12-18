@@ -1,10 +1,34 @@
 import type {
-  AIImpactMatrixItem,
   DashboardSettings,
   LatestTelemetryPayload,
 } from '@/types/telemetry';
 import type { DerivedAnalyticsBundle } from './derivedAnalytics';
 import { hasValidNumber } from './formatters';
+
+export interface SimpleHomeGuidance {
+  conditionTags: Array<{ label: string; tone: 'safe' | 'warning' | 'danger' }>;
+  headline: string;
+  summary: string;
+  atRisk: string[];
+  ifStayLonger: string[];
+  homeActions: string[];
+}
+
+const TECHNICAL_PATTERN =
+  /raw\s*adc|adc1?|gpio|bmp280|dht11|mq-?7|mq-?135|uncalibrated|percentile|p15|i2c|z-?score|\bhpa\b|calibration|telemetry/i;
+
+export function hasTechnicalTerms(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return TECHNICAL_PATTERN.test(text);
+}
+
+export function cleanNonTechnicalList(items: string[] | undefined, limit = 4): string[] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((s) => s.trim())
+    .filter((s) => Boolean(s) && !hasTechnicalTerms(s))
+    .slice(0, limit);
+}
 
 function getLiveTempC(latest: LatestTelemetryPayload | null): number | null {
   if (!latest) return null;
@@ -29,21 +53,25 @@ function getLiveHumidityRh(latest: LatestTelemetryPayload | null): number | null
 }
 
 /**
- * Returns short, scannable harm highlights — prioritizing active risks first
- * and capping normal-state items so the page stays concise.
+ * Produces plain, non-technical home health guidance answering strictly:
+ * 1. Who is at risk
+ * 2. What happens if people stay longer in this condition
+ * 3. What practical steps to take at home
  */
-export function buildLiveHarmImpactBreakdown(
+export function buildSimpleHomeGuidance(
   latest: LatestTelemetryPayload | null,
   analytics: DerivedAnalyticsBundle,
   settings: DashboardSettings,
-): AIImpactMatrixItem[] {
-  const items: AIImpactMatrixItem[] = [];
+): SimpleHomeGuidance {
+  const conditionTags: SimpleHomeGuidance['conditionTags'] = [];
+  const atRisk: string[] = [];
+  const ifStayLonger: string[] = [];
+  const homeActions: string[] = [];
 
   const tempC = getLiveTempC(latest);
   const rh = getLiveHumidityRh(latest);
   const heatIndexC = analytics.comfort.heatIndexC;
   const effectiveHeatC = heatIndexC !== null && tempC !== null ? Math.max(tempC, heatIndexC) : tempC;
-  const pressureDelta = analytics.comfort.pressureDeltaHpa;
 
   const mq135Raw =
     latest?.sensors.mq135 && hasValidNumber(latest.sensors.mq135.raw_adc)
@@ -54,127 +82,116 @@ export function buildLiveHarmImpactBreakdown(
       ? latest.sensors.mq7.raw_adc
       : analytics.mq7.latestRaw;
 
-  const mq135Pct = analytics.mq135.pctAboveBaseline;
-  const mq7Pct = analytics.mq7.pctAboveBaseline;
-  const coElevated =
-    ((mq7Raw !== null && mq7Raw >= settings.mq7WarningAdc) || (mq7Pct ?? 0) >= 35) &&
-    ((mq135Raw !== null && mq135Raw >= settings.mq135WarningAdc) || (mq135Pct ?? 0) >= 35);
+  const mq135High = mq135Raw !== null && mq135Raw >= settings.mq135DangerAdc;
+  const mq135Mod =
+    !mq135High &&
+    ((mq135Raw !== null && mq135Raw >= settings.mq135WarningAdc) ||
+      (analytics.mq135.pctAboveBaseline ?? 0) >= 35);
 
-  if (mq7Raw !== null) {
-    const isHigh = mq7Raw >= settings.mq7DangerAdc || coElevated;
-    const isMod = !isHigh && (mq7Raw >= settings.mq7WarningAdc || (mq7Pct ?? 0) >= 30);
-    if (isHigh || isMod) {
-      items.push({
-        factor: 'Combustion / Exhaust Signal (MQ-7)',
-        severity: isHigh ? 'high' : 'moderate',
-        currentSignal: `${mq7Raw} Raw ADC`,
-        affectsWho: 'Everyone indoors (especially infants, elderly, heart/lung patients)',
-        potentialHarm: 'Dizziness, headache, nausea, shortness of breath if unventilated.',
-        action: 'Open windows immediately and step into fresh air.',
-      });
-    }
-  }
+  const mq7High = mq7Raw !== null && mq7Raw >= settings.mq7DangerAdc;
+  const mq7Mod =
+    !mq7High &&
+    ((mq7Raw !== null && mq7Raw >= settings.mq7WarningAdc) ||
+      (analytics.mq7.pctAboveBaseline ?? 0) >= 30);
 
-  if (mq135Raw !== null) {
-    const isHigh = mq135Raw >= settings.mq135DangerAdc;
-    const isMod = !isHigh && (mq135Raw >= settings.mq135WarningAdc || (mq135Pct ?? 0) >= 35);
-    if (isHigh || isMod) {
-      items.push({
-        factor: 'Indoor Air / Vapor Spike (MQ-135)',
-        severity: isHigh ? 'high' : 'moderate',
-        currentSignal: `${mq135Raw} Raw ADC`,
-        affectsWho: 'Children, asthma/allergy patients, indoor occupants',
-        potentialHarm: 'Eye/throat irritation, coughing, headache, drowsiness.',
-        action: 'Turn on cross-ventilation or exhaust fan.',
-      });
-    }
-  }
-
-  if (tempC !== null) {
-    const isHigh = tempC >= settings.tempDangerC || (effectiveHeatC !== null && effectiveHeatC >= 37);
-    const isWarm = !isHigh && (tempC >= settings.tempWarningC || (effectiveHeatC !== null && effectiveHeatC >= 32));
-    const isCold = !isHigh && !isWarm && tempC <= 15;
-    if (isHigh || isWarm || isCold) {
-      items.push({
-        factor: isCold ? 'Cool Indoor Air' : 'Indoor Heat Stress',
-        severity: isHigh ? 'high' : 'moderate',
-        currentSignal: `${tempC.toFixed(1)} °C`,
-        affectsWho: isCold
-          ? 'Older adults, kids, asthma/joint sensitivity'
-          : 'Kids, older adults, heart/BP patients',
-        potentialHarm: isCold
-          ? 'Airway irritation, dry cough, joint stiffness.'
-          : 'Dehydration, fatigue, dizziness, poor sleep.',
-        action: isCold ? 'Close cold drafts and layer up.' : 'Cool room, use fan, drink water.',
-      });
-    }
-  }
-
-  if (rh !== null) {
-    const isHigh = rh >= 75 || analytics.comfort.moldRisk.level === 'High';
-    const isHumid = !isHigh && (rh >= settings.humidityHighRh || analytics.comfort.moldRisk.level === 'Moderate');
-    const isDry = !isHigh && !isHumid && rh <= settings.humidityLowRh;
-    if (isHigh || isHumid || isDry) {
-      items.push({
-        factor: isDry ? 'Dry Indoor Air' : 'High Humidity & Mold Risk',
-        severity: isHigh ? 'high' : 'moderate',
-        currentSignal: `${rh.toFixed(0)}% RH`,
-        affectsWho: isDry ? 'Sinus, dry skin & throat sensitivity' : 'Asthma, allergy & sinus patients, kids',
-        potentialHarm: isDry
-          ? 'Dry throat, irritated eyes/sinuses, cough.'
-          : 'Mold/dust mites triggering congestion & wheezing.',
-        action: isDry ? 'Hydrate and use light moisture.' : 'Run exhaust or dehumidify room.',
-      });
-    }
-  }
-
-  if (pressureDelta !== null && pressureDelta <= -1.5) {
-    items.push({
-      factor: 'Falling Air Pressure',
-      severity: 'moderate',
-      currentSignal: `${pressureDelta.toFixed(1)} hPa / 3h`,
-      affectsWho: 'Migraine, sinus & joint-sensitive people',
-      potentialHarm: 'Sinus pressure, headaches, mild fatigue.',
-      action: 'Stay hydrated and monitor symptoms.',
+  if (mq7High || mq7Mod) {
+    conditionTags.push({
+      label: mq7High ? 'Smoke / Gas Fumes Alert' : 'Elevated Exhaust / Fumes',
+      tone: mq7High ? 'danger' : 'warning',
     });
+    atRisk.push('Everyone inside the room — especially babies, pregnant women, elderly people, and heart or lung patients');
+    ifStayLonger.push('Headache, dizziness, nausea, weakness, and difficulty breathing if air is not cleared');
+    homeActions.push('Open all windows and doors wide right away for fresh air');
+    homeActions.push('Switch off gas stoves, heaters, incense, or any burning smoke source');
+    homeActions.push('Step outside into fresh open air immediately if anyone feels dizzy');
   }
 
-  // If all readings are currently calm, return just 2 concise summary cards
-  if (items.length === 0) {
-    items.push(
-      {
-        factor: 'Thermal & Moisture Comfort',
-        severity: 'normal',
-        currentSignal: [
-          tempC !== null ? `${tempC.toFixed(1)} °C` : null,
-          rh !== null ? `${rh.toFixed(0)}% RH` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'Normal',
-        affectsWho: 'Kids, elderly & asthma patients if extremes occur',
-        potentialHarm: `Heat >= ${settings.tempWarningC.toFixed(0)} °C causes dehydration; RH >= ${settings.humidityHighRh}% promotes mold.`,
-        action: 'Maintain normal airflow.',
-      },
-      {
-        factor: 'Gas & Air-Response Channels',
-        severity: 'normal',
-        currentSignal: [
-          mq7Raw !== null ? `MQ-7: ${mq7Raw}` : null,
-          mq135Raw !== null ? `MQ-135: ${mq135Raw}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'Steady',
-        affectsWho: 'Asthma, infants & indoor occupants on spikes',
-        potentialHarm: 'Fumes/smoke spikes cause headache, throat irritation & fatigue.',
-        action: 'Keep fresh air circulation active.',
-      },
-    );
+  if (mq135High || mq135Mod) {
+    conditionTags.push({
+      label: mq135High ? 'Strong Fumes / Poor Air' : 'Stuffy Indoor Air',
+      tone: mq135High ? 'danger' : 'warning',
+    });
+    atRisk.push('Children, older adults, and people with asthma, allergies, or sinus sensitivity');
+    ifStayLonger.push('Eye, nose & throat irritation, coughing, drowsiness, headache, and poor focus');
+    homeActions.push('Open windows on opposite sides for cross-ventilation and turn on exhaust fan');
+    homeActions.push('Stop using room sprays, strong chemical cleaners, or smoke inside');
   }
 
-  const rank: Record<AIImpactMatrixItem['severity'], number> = {
-    high: 0,
-    moderate: 1,
-    normal: 2,
+  const isHotHigh =
+    tempC !== null && (tempC >= settings.tempDangerC || (effectiveHeatC !== null && effectiveHeatC >= 37));
+  const isHotMod =
+    tempC !== null &&
+    !isHotHigh &&
+    (tempC >= settings.tempWarningC || (effectiveHeatC !== null && effectiveHeatC >= 32));
+  const isCold = tempC !== null && tempC <= 15;
+
+  if (isHotHigh || isHotMod) {
+    conditionTags.push({
+      label: isHotHigh ? 'Very Hot Room' : 'Warm Indoor Heat',
+      tone: isHotHigh ? 'danger' : 'warning',
+    });
+    atRisk.push('Infants, young children, elderly adults, and heart or blood-pressure patients');
+    ifStayLonger.push('Heavy sweating, dehydration, dizziness, weakness, heat fatigue, and poor sleep');
+    homeActions.push('Turn on ceiling fan, cooler, or AC and keep air moving across the room');
+    homeActions.push('Drink water regularly and close curtains on sunlit windows');
+  } else if (isCold) {
+    conditionTags.push({ label: 'Cold Indoor Air', tone: 'warning' });
+    atRisk.push('Older adults, small children, asthma patients, and people with joint stiffness');
+    ifStayLonger.push('Throat irritation, coughing in sensitive airways, body chill, and joint stiffness');
+    homeActions.push('Close cold window drafts, wear warm layers, and drink warm fluids');
+  }
+
+  const isHumidHigh = rh !== null && (rh >= 75 || analytics.comfort.moldRisk.level === 'High');
+  const isHumidMod =
+    rh !== null && !isHumidHigh && (rh >= settings.humidityHighRh || analytics.comfort.moldRisk.level === 'Moderate');
+  const isDry = rh !== null && rh <= settings.humidityLowRh;
+
+  if (isHumidHigh || isHumidMod) {
+    conditionTags.push({
+      label: isHumidHigh ? 'Very Damp / Humid' : 'High Moisture',
+      tone: isHumidHigh ? 'danger' : 'warning',
+    });
+    atRisk.push('People with asthma, dust allergies, sinus trouble, and young children');
+    ifStayLonger.push('Heavy sticky discomfort, blocked nose, wheezing, and dampness or mold growth');
+    homeActions.push('Run exhaust fan in kitchen/bathroom and avoid drying wet clothes inside');
+  } else if (isDry) {
+    conditionTags.push({ label: 'Dry Air', tone: 'warning' });
+    atRisk.push('People with dry cough, sinus irritation, dry skin/eczema, and kids');
+    ifStayLonger.push('Scratchy throat, dry cough, irritated eyes, and dry lips or skin');
+    homeActions.push('Keep a clean bowl of water or humidifier in the bedroom and drink more water');
+  }
+
+  if (conditionTags.length === 0) {
+    conditionTags.push({ label: 'Comfortable Room', tone: 'safe' });
+    return {
+      conditionTags,
+      headline: 'Room air and temperature feel comfortable right now',
+      summary: 'No major heat, dampness, or air-stuffiness concern is active at the moment.',
+      atRisk: [
+        'No one is at immediate risk right now — babies, elderly family members, and asthma patients stay comfortable when air stays fresh.',
+      ],
+      ifStayLonger: [
+        'Even in normal weather, sitting in a tightly closed room for many hours makes air stuffy and can cause tiredness or a mild headache.',
+      ],
+      homeActions: [
+        'Open a window briefly every few hours to let fresh outside air in',
+        'Run the exhaust fan while cooking or taking hot showers',
+        'Keep drinking water steadily throughout the day',
+      ],
+    };
+  }
+
+  const hasDanger = conditionTags.some((t) => t.tone === 'danger');
+  const tagNames = conditionTags.map((t) => t.label).join(' · ');
+
+  return {
+    conditionTags,
+    headline: hasDanger
+      ? 'Action needed — freshen and cool the room right away'
+      : 'Room conditions need fresh air or comfort adjustment',
+    summary: `Active room conditions: ${tagNames}. Follow the home steps below if people will stay in this room.`,
+    atRisk: Array.from(new Set(atRisk)).slice(0, 4),
+    ifStayLonger: Array.from(new Set(ifStayLonger)).slice(0, 4),
+    homeActions: Array.from(new Set(homeActions)).slice(0, 5),
   };
-  return items.sort((a, b) => rank[a.severity] - rank[b.severity]).slice(0, 3);
 }

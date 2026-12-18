@@ -3,6 +3,7 @@ import { ArrowRight, RefreshCw, Sparkles, X } from 'lucide-react';
 import { BentoSkeleton, StatusBadge } from '@/components/ui/Primitives';
 import type { AIReport } from '@/types/telemetry';
 import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
+import { hasTechnicalTerms } from '@/utils/healthImpact';
 
 export function assessmentBadge(assessment: AIReport['assessment']) {
   if (assessment === 'Normal') return <StatusBadge tone="safe" label="Normal" />;
@@ -64,9 +65,13 @@ export function AIInsightCard({
       ) : report ? (
         <div className="space-y-2">
           <h4 className="font-[var(--font-display)] text-lg font-medium text-[var(--text-primary)]">
-            {report.headline}
+            {hasTechnicalTerms(report.headline) ? 'Room Health Summary' : report.headline}
           </h4>
-          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{report.summary}</p>
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            {hasTechnicalTerms(report.summary)
+              ? 'Open Insights Studio to see who is at risk, what can happen, and simple home steps.'
+              : report.summary}
+          </p>
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-4 text-sm text-[var(--text-muted)]">
@@ -78,10 +83,10 @@ export function AIInsightCard({
         <div className="text-xs text-[var(--text-muted)]">
           {report ? (
             <span title={formatExactTimestamp(report.generatedAt)}>
-              {report.windowLabel} · {formatRelativeTime(report.generatedAt)}
+              Updated {formatRelativeTime(report.generatedAt)}
             </span>
           ) : (
-            <span>AI environmental summary</span>
+            <span>Home health guidance</span>
           )}
         </div>
 
@@ -142,48 +147,47 @@ export function AIReportDrawer({
 
               <div>
                 <h4 className="font-[var(--font-display)] text-xl font-medium text-[var(--text-primary)]">
-                  {report.headline}
+                  {hasTechnicalTerms(report.headline) ? 'Room Health Summary' : report.headline}
                 </h4>
-                <p className="mt-2 text-[var(--text-secondary)]">{report.summary}</p>
+                {!hasTechnicalTerms(report.summary) && (
+                  <p className="mt-2 text-[var(--text-secondary)]">{report.summary}</p>
+                )}
               </div>
 
-              <div>
-                <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">Key Observations</h5>
-                <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-secondary)]">
-                  {report.observations.map((obs) => (
-                    <li key={obs}>{obs}</li>
-                  ))}
-                </ul>
-              </div>
-
-              {report.healthImplications && report.healthImplications.length > 0 && (
+              {report.vulnerableGroups && report.vulnerableGroups.some((g) => !hasTechnicalTerms(g)) && (
                 <div>
                   <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">
-                    Potential Health Implications
+                    Who Is At Risk
                   </h5>
                   <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-secondary)]">
-                    {report.healthImplications.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
+                    {report.vulnerableGroups
+                      .filter((g) => !hasTechnicalTerms(g))
+                      .slice(0, 4)
+                      .map((group) => (
+                        <li key={group}>{group}</li>
+                      ))}
                   </ul>
                 </div>
               )}
 
-              {report.vulnerableGroups && report.vulnerableGroups.length > 0 && (
+              {report.healthImplications && report.healthImplications.some((i) => !hasTechnicalTerms(i)) && (
                 <div>
                   <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">
-                    Potentially Vulnerable Groups
+                    If You Stay Longer
                   </h5>
                   <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-secondary)]">
-                    {report.vulnerableGroups.map((group) => (
-                      <li key={group}>{group}</li>
-                    ))}
+                    {report.healthImplications
+                      .filter((i) => !hasTechnicalTerms(i))
+                      .slice(0, 4)
+                      .map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
                   </ul>
                 </div>
               )}
 
               <div>
-                <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">Recommended Actions</h5>
+                <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">What To Do At Home</h5>
                 <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-primary)]">
                   {report.recommendedActions.map((act) => (
                     <li key={act}>{act}</li>
