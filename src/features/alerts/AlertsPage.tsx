@@ -21,7 +21,7 @@ export function AlertsPage() {
   const [severityFilter, setSeverityFilter] = useState<'all' | AlertSeverity>('all');
   const [inspectedAlert, setInspectedAlert] = useState<AlertEvent | null>(null);
   const [buzzerMode, setBuzzerMode] = useState<'pulse' | 'continuous'>('pulse');
-  const [buzzerDuration, setBuzzerDuration] = useState(20);
+  const [buzzerDuration, setBuzzerDuration] = useState(60);
   const [buzzerReason, setBuzzerReason] = useState('Manual alert from dashboard');
 
   const ackMutation = useMutation({
