@@ -19,26 +19,22 @@ export function evaluateDisagreement(
   latest: LatestTelemetryPayload | null,
   settings: DashboardSettings,
 ): SensorDisagreementSummary {
-  const bme = latest?.sensors.bme280;
+  const bmp = latest?.sensors.bmp280;
   const dht = latest?.sensors.dht11;
 
-  const bmeT = bme?.status === 'online' ? bme.temperature_c : null;
+  const bmpT = bmp?.status === 'online' ? bmp.temperature_c : null;
   const dhtT = dht?.status === 'online' ? dht.temperature_c : null;
-  const bmeH = bme?.status === 'online' ? bme.humidity_rh : null;
-  const dhtH = dht?.status === 'online' ? dht.humidity_rh : null;
 
-  const tempDiff = hasValidNumber(bmeT) && hasValidNumber(dhtT) ? Math.abs(dhtT - bmeT) : null;
-  const humDiff = hasValidNumber(bmeH) && hasValidNumber(dhtH) ? Math.abs(dhtH - bmeH) : null;
-
+  const tempDiff = hasValidNumber(bmpT) && hasValidNumber(dhtT) ? Math.abs(dhtT - bmpT) : null;
   const tempDisagrees = tempDiff !== null && tempDiff > settings.tempDisagreementToleranceC;
-  const humDisagrees = humDiff !== null && humDiff > settings.humidityDisagreementToleranceRh;
 
+  // BMP280 measures temperature & atmospheric pressure only; DHT11 provides humidity.
   return {
     tempDiff,
-    humDiff,
+    humDiff: null,
     tempDisagrees,
-    humDisagrees,
-    hasAnyDisagreement: tempDisagrees || humDisagrees,
+    humDisagrees: false,
+    hasAnyDisagreement: tempDisagrees,
     tempTolerance: settings.tempDisagreementToleranceC,
     humTolerance: settings.humidityDisagreementToleranceRh,
   };
@@ -116,13 +112,13 @@ export function detectDangerAlarms(
 ): ActiveDangerAlarm[] {
   if (!latest) return [];
   const alarms: ActiveDangerAlarm[] = [];
-  const { bme280, dht11, mq135, mq7 } = latest.sensors;
+  const { bmp280, dht11, mq135, mq7 } = latest.sensors;
 
-  const activeTemp = bme280.status === 'online' ? bme280.temperature_c : dht11.temperature_c;
+  const activeTemp = bmp280.status === 'online' ? bmp280.temperature_c : dht11.temperature_c;
   if (hasValidNumber(activeTemp) && activeTemp >= settings.tempDangerC) {
     alarms.push({
       id: 'DANGER-TEMP',
-      sensor: bme280.status === 'online' ? 'BME280' : 'DHT11',
+      sensor: bmp280.status === 'online' ? 'BMP280' : 'DHT11',
       readingLabel: `Temperature: ${activeTemp.toFixed(1)} °C`,
       actionText: 'Extreme ambient heat detected. Cool the space and move occupants to a cooler area.',
       severity: 'critical',

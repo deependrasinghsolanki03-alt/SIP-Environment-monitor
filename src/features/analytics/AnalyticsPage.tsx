@@ -26,9 +26,10 @@ export function AnalyticsPage() {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [appliedCustom, setAppliedCustom] = useState<{ start?: string; end?: string }>({});
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const historyQuery = useQuery({
-    queryKey: ['history', range, appliedCustom.start, appliedCustom.end, dataMode, simScenario],
+    queryKey: ['history', range, appliedCustom.start, appliedCustom.end, dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchHistory(range, settings, appliedCustom.start, appliedCustom.end),
   });
 
@@ -39,6 +40,15 @@ export function AnalyticsPage() {
 
   const toPoints = (getter: (p: (typeof series)[number]) => number | null): Array<[number, number | null]> =>
     series.map((p) => [Date.parse(p.timestamp), getter(p)]);
+
+  const handleCsvExport = async () => {
+    setExportError(null);
+    try {
+      await triggerCsvExport(range, settings, series);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'CSV export failed.');
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -51,14 +61,14 @@ export function AnalyticsPage() {
             Analytics &amp; Trends
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Zoomable ECharts waveforms with authentic gap breaks (<code>connectNulls: false</code>) and vertical alarm markers.
+            Zoomable ECharts waveforms for all 6 hardware channels with authentic gap breaks (<code>connectNulls: false</code>) and vertical alarm markers.
           </p>
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => triggerCsvExport(range, settings, series)}
+            onClick={handleCsvExport}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
           >
             <Download className="h-3.5 w-3.5" />
@@ -74,6 +84,12 @@ export function AnalyticsPage() {
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <div role="alert" className="rounded-xl border border-[var(--danger)]/35 bg-[var(--danger-bg)] px-4 py-2.5 text-xs text-[var(--danger)]">
+          {exportError}
+        </div>
+      )}
 
       {/* Range Selector Bar */}
       <div className="no-print bento-card flex flex-wrap items-center justify-between gap-3 p-4">
@@ -100,7 +116,10 @@ export function AnalyticsPage() {
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              setAppliedCustom({ start: customStart, end: customEnd });
+              setAppliedCustom({
+                start: customStart ? new Date(customStart).toISOString() : undefined,
+                end: customEnd ? new Date(customEnd).toISOString() : undefined,
+              });
             }}
           >
             <input
@@ -141,60 +160,98 @@ export function AnalyticsPage() {
             No Historical Telemetry Loaded
           </h3>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Connect your FastAPI backend or toggle <strong>Preview Simulated Stream</strong> in the sidebar to inspect interactive ECharts time-series.
+            Wait for ESP32 readings in Cloudflare D1 or toggle <strong>Preview Simulated Stream</strong> in the sidebar to inspect interactive ECharts time-series.
           </p>
         </div>
       ) : (
         <div className="space-y-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <TimeSeriesChart
-              title="Temperature (°C)"
-              subtitle="Separate BME280 & DHT11 traces — missing telemetry shows gaps"
+              title="BMP280 Temperature (°C)"
+              subtitle="I2C barometric sensor temperature trace"
               unit="°C"
               yAxisTitle="°C"
+              tag="BMP280"
               downsampled={downsampled}
               alertMarkers={markers}
               series={[
-                { name: 'BME280', color: '#2D7A6E', data: toPoints((p) => p.bme280_temp_c) },
-                { name: 'DHT11', color: '#D97706', data: toPoints((p) => p.dht11_temp_c) },
+                { name: 'BMP280 Temp', color: '#2D7A6E', data: toPoints((p) => p.bmp280_temp_c) },
               ]}
             />
 
             <TimeSeriesChart
-              title="Relative Humidity (% RH)"
-              subtitle="Separate BME280 & DHT11 traces"
-              unit="% RH"
-              yAxisTitle="% RH"
+              title="DHT11 Temperature (°C)"
+              subtitle="Digital single-wire GPIO4 temperature trace"
+              unit="°C"
+              yAxisTitle="°C"
+              tag="DHT11"
               downsampled={downsampled}
               alertMarkers={markers}
               series={[
-                { name: 'BME280', color: '#2D7A6E', data: toPoints((p) => p.bme280_humidity_rh) },
-                { name: 'DHT11', color: '#D97706', data: toPoints((p) => p.dht11_humidity_rh) },
+                { name: 'DHT11 Temp', color: '#D97706', data: toPoints((p) => p.dht11_temp_c) },
               ]}
             />
           </div>
 
-          <TimeSeriesChart
-            title="Atmospheric Pressure (hPa)"
-            subtitle="BME280 barometric trend with pinch/slider zoom"
-            unit="hPa"
-            yAxisTitle="hPa"
-            tag="BME280"
-            downsampled={downsampled}
-            alertMarkers={markers}
-            series={[
-              {
-                name: 'BME280 Pressure',
-                color: '#4A6FA5',
-                areaColor: 'rgba(74, 111, 165, 0.10)',
-                data: toPoints((p) => p.bme280_pressure_hpa),
-              },
-            ]}
-          />
+          <div className="grid gap-5 lg:grid-cols-2">
+            <TimeSeriesChart
+              title="DHT11 Relative Humidity (% RH)"
+              subtitle="Sole humidity sensor (BMP280 does not measure humidity)"
+              unit="% RH"
+              yAxisTitle="% RH"
+              tag="DHT11"
+              downsampled={downsampled}
+              alertMarkers={markers}
+              series={[
+                {
+                  name: 'DHT11 Humidity',
+                  color: '#2D7A6E',
+                  areaColor: 'rgba(45, 122, 110, 0.10)',
+                  data: toPoints((p) => p.dht11_humidity_rh),
+                },
+              ]}
+            />
+
+            <TimeSeriesChart
+              title="BMP280 Atmospheric Pressure (hPa)"
+              subtitle="Barometric pressure trend with pinch/slider zoom"
+              unit="hPa"
+              yAxisTitle="hPa"
+              tag="BMP280"
+              downsampled={downsampled}
+              alertMarkers={markers}
+              series={[
+                {
+                  name: 'BMP280 Pressure',
+                  color: '#4A6FA5',
+                  areaColor: 'rgba(74, 111, 165, 0.10)',
+                  data: toPoints((p) => p.bmp280_pressure_hpa),
+                },
+              ]}
+            />
+          </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
             <TimeSeriesChart
-              title="MQ-135 Air Quality Response"
+              title="MQ-7 CO-Related Signal (GPIO34)"
+              subtitle="Raw sensor reading — not calibrated CO ppm"
+              unit="Raw ADC"
+              yAxisTitle="Raw ADC"
+              tag="RAW ADC"
+              downsampled={downsampled}
+              alertMarkers={markers}
+              series={[
+                {
+                  name: 'MQ-7 Raw ADC',
+                  color: '#7A5C7E',
+                  areaColor: 'rgba(122, 92, 126, 0.10)',
+                  data: toPoints((p) => p.mq7_raw_adc),
+                },
+              ]}
+            />
+
+            <TimeSeriesChart
+              title="MQ-135 Air Quality Response (GPIO35)"
               subtitle="Relative Raw ADC response (Not calibrated AQI)"
               unit="Raw ADC"
               yAxisTitle="Raw ADC"
@@ -208,24 +265,6 @@ export function AnalyticsPage() {
                   color: '#516660',
                   areaColor: 'rgba(81, 102, 96, 0.10)',
                   data: toPoints((p) => p.mq135_raw_adc),
-                },
-              ]}
-            />
-
-            <TimeSeriesChart
-              title="MQ-7 CO-Related Signal"
-              subtitle="Raw sensor reading — not calibrated CO ppm"
-              unit="Raw ADC"
-              yAxisTitle="Raw ADC"
-              tag="RAW ADC"
-              downsampled={downsampled}
-              alertMarkers={markers}
-              series={[
-                {
-                  name: 'MQ-7 Raw ADC',
-                  color: '#7A5C7E',
-                  areaColor: 'rgba(122, 92, 126, 0.10)',
-                  data: toPoints((p) => p.mq7_raw_adc),
                 },
               ]}
             />

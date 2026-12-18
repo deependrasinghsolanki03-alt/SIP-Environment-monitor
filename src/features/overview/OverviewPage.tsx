@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
 import {
   fetchAiReports,
@@ -14,7 +15,7 @@ import {
 } from '@/components/telemetry/TelemetryCards';
 import { BentoSkeleton } from '@/components/ui/Primitives';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
-import { hasValidNumber } from '@/utils/formatters';
+import { formatRelativeTime, hasValidNumber } from '@/utils/formatters';
 import {
   evaluateClimateStatus,
   evaluateDisagreement,
@@ -37,7 +38,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   const seedSparklines = useTelemetryStore((s) => s.seedSparklines);
 
   const historySeedQuery = useQuery({
-    queryKey: ['overview-sparkline-seed', dataMode, simScenario],
+    queryKey: ['overview-sparkline-seed', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchHistory('6H', settings),
   });
 
@@ -46,9 +47,9 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
     if (pts && pts.length > 0) {
       const tail = pts.slice(-26);
       seedSparklines({
-        temperature: tail.map((p) => p.bme280_temp_c ?? p.dht11_temp_c),
-        humidity: tail.map((p) => p.bme280_humidity_rh ?? p.dht11_humidity_rh),
-        pressure: tail.map((p) => p.bme280_pressure_hpa),
+        temperature: tail.map((p) => p.bmp280_temp_c ?? p.dht11_temp_c),
+        humidity: tail.map((p) => p.dht11_humidity_rh),
+        pressure: tail.map((p) => p.bmp280_pressure_hpa),
         mq135: tail.map((p) => p.mq135_raw_adc),
         mq7: tail.map((p) => p.mq7_raw_adc),
       });
@@ -56,7 +57,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   }, [historySeedQuery.data, seedSparklines]);
 
   const reportsQuery = useQuery({
-    queryKey: ['ai-reports', dataMode, simScenario],
+    queryKey: ['ai-reports', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchAiReports(settings),
   });
 
@@ -67,6 +68,12 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
       queryClient.invalidateQueries({ queryKey: ['ai-reports'] });
     },
   });
+
+  const handleManualRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['latest-telemetry'] });
+    queryClient.invalidateQueries({ queryKey: ['alerts'] });
+    queryClient.invalidateQueries({ queryKey: ['overview-sparkline-seed'] });
+  };
 
   if (isInitialLoading && !latestReadings && dataMode === 'simulated') {
     return (
@@ -82,7 +89,7 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   }
 
   const sensors = latestReadings?.sensors;
-  const bme = sensors?.bme280;
+  const bmp = sensors?.bmp280;
   const dht = sensors?.dht11;
   const mq135 = sensors?.mq135;
   const mq7 = sensors?.mq7;
@@ -90,15 +97,19 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
   const disagreement = evaluateDisagreement(latestReadings, settings);
   const activeAlerts = liveAlerts.filter((a) => a.status === 'active');
 
-  const tempVal = bme?.status === 'online' ? bme.temperature_c : dht?.temperature_c;
-  const tempSource = bme?.status === 'online' ? 'BME280' : dht?.status === 'online' ? 'DHT11' : 'BME280 / DHT11';
-  const tempStatus = evaluateClimateStatus('temperature', tempVal, bme?.status ?? 'offline', settings);
+  const tempVal = bmp?.status === 'online' ? bmp.temperature_c : dht?.temperature_c;
+  const tempSource = bmp?.status === 'online' ? 'BMP280' : dht?.status === 'online' ? 'DHT11' : 'BMP280 / DHT11';
+  const tempStatus = evaluateClimateStatus(
+    'temperature',
+    tempVal,
+    bmp?.status === 'online' ? bmp.status : dht?.status ?? 'offline',
+    settings,
+  );
 
-  const humVal = bme?.status === 'online' ? bme.humidity_rh : dht?.humidity_rh;
-  const humSource = bme?.status === 'online' ? 'BME280' : dht?.status === 'online' ? 'DHT11' : 'BME280 / DHT11';
-  const humStatus = evaluateClimateStatus('humidity', humVal, bme?.status ?? 'offline', settings);
+  const humVal = dht?.humidity_rh;
+  const humStatus = evaluateClimateStatus('humidity', humVal, dht?.status ?? 'offline', settings);
 
-  const pressStatus = evaluateClimateStatus('pressure', bme?.pressure_hpa, bme?.status ?? 'offline', settings);
+  const pressStatus = evaluateClimateStatus('pressure', bmp?.pressure_hpa, bmp?.status ?? 'offline', settings);
   const mq135Status = evaluateGasStatus('mq135', mq135, settings);
   const mq7Status = evaluateGasStatus('mq7', mq7, settings);
 
@@ -120,6 +131,20 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
             Environmental Overview
           </h1>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mono-tabular rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
+            Freshness: {formatRelativeTime(latestReadings?.timestamp)}
+          </span>
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/40"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Refresh Now</span>
+          </button>
+        </div>
       </div>
 
       {/* Hero Air Status Card */}
@@ -140,12 +165,12 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
           sourceTag={tempSource}
           value={tempVal}
           unit="°C"
-          decimals={1}
-          delta={bme?.delta_temp_c ?? dht?.delta_temp_c}
+          decimals={2}
+          delta={bmp?.delta_temp_c ?? dht?.delta_temp_c}
           status={tempStatus}
           sparklinePoints={sparklines.temperature}
           sparklineColor="var(--accent)"
-          timestamp={bme?.timestamp ?? latestReadings?.timestamp}
+          timestamp={bmp?.timestamp ?? latestReadings?.timestamp}
           comparisonBadge={
             disagreement.tempDiff !== null
               ? {
@@ -161,42 +186,33 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
         <BentoMetricCard
           title="Relative Humidity"
           icon={SENSOR_ICONS.humidity}
-          sourceTag={humSource}
+          sourceTag="DHT11 · GPIO4"
           value={humVal}
           unit="% RH"
           decimals={1}
-          delta={bme?.delta_humidity_rh ?? dht?.delta_humidity_rh}
+          delta={dht?.delta_humidity_rh}
           status={humStatus}
           sparklinePoints={sparklines.humidity}
           sparklineColor="var(--accent)"
-          timestamp={bme?.timestamp ?? latestReadings?.timestamp}
-          comparisonBadge={
-            disagreement.humDiff !== null
-              ? {
-                  disagrees: disagreement.humDisagrees,
-                  text: disagreement.humDisagrees
-                    ? `DHT11 diverges (${dht?.humidity_rh?.toFixed(1)}%, Δ${disagreement.humDiff.toFixed(1)}%)`
-                    : `DHT11 agrees (${dht?.humidity_rh?.toFixed(1)}%)`,
-                }
-              : null
-          }
+          timestamp={dht?.timestamp ?? latestReadings?.timestamp}
+          comparisonBadge={{ disagrees: false, text: 'Sole humidity sensor (BMP280 has no RH)' }}
         />
 
         <BentoMetricCard
           title="Atmospheric Pressure"
           icon={SENSOR_ICONS.pressure}
-          sourceTag="BME280"
-          value={bme?.status === 'online' ? bme.pressure_hpa : null}
+          sourceTag="BMP280"
+          value={bmp?.status === 'online' ? bmp.pressure_hpa : null}
           unit="hPa"
-          decimals={1}
-          delta={bme?.delta_pressure_hpa}
+          decimals={2}
+          delta={bmp?.delta_pressure_hpa}
           status={pressStatus}
           sparklinePoints={sparklines.pressure}
           sparklineColor="#4A6FA5"
-          timestamp={bme?.timestamp ?? latestReadings?.timestamp}
+          timestamp={bmp?.timestamp ?? latestReadings?.timestamp}
           comparisonBadge={
-            bme?.i2c_address
-              ? { disagrees: false, text: `I2C ${bme.i2c_address}` }
+            bmp?.i2c_address
+              ? { disagrees: false, text: `I2C ${bmp.i2c_address}` }
               : null
           }
         />
@@ -207,8 +223,8 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
         <BentoMetricCard
           title="Air Quality Response"
           icon={SENSOR_ICONS.mq135}
-          sourceTag="MQ-135 · Relative Index"
-          value={mq135?.status === 'online' ? mq135.raw_adc : null}
+          sourceTag="MQ-135 · GPIO35"
+          value={mq135?.status === 'online' || mq135?.status === 'warming_up' ? mq135.raw_adc : null}
           unit="Raw ADC"
           decimals={0}
           baselineInfo={mq135BaselineInfo}
@@ -223,8 +239,8 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
         <BentoMetricCard
           title="CO-Related Sensor"
           icon={SENSOR_ICONS.mq7}
-          sourceTag={mq7?.calibrated ? 'MQ-7 · Calibrated' : 'MQ-7 · Uncalibrated'}
-          value={mq7?.status === 'online' ? mq7.raw_adc : null}
+          sourceTag={mq7?.calibrated ? 'MQ-7 · Calibrated' : 'MQ-7 · GPIO34 · Uncalibrated'}
+          value={mq7?.status === 'online' || mq7?.status === 'warming_up' ? mq7.raw_adc : null}
           unit="Raw ADC"
           decimals={0}
           baselineInfo={

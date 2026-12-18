@@ -115,7 +115,9 @@ export function HeroAirStatusCard({
 }) {
   const sensors = latest?.sensors;
   const onlineCount = sensors
-    ? (['bme280', 'dht11', 'mq135', 'mq7'] as const).filter((k) => sensors[k].status === 'online').length
+    ? (['bmp280', 'dht11', 'mq135', 'mq7'] as const).filter(
+        (k) => sensors[k].status === 'online' || sensors[k].status === 'warming_up',
+      ).length
     : 0;
 
   const hasDanger = dangerAlarms.length > 0;
@@ -153,13 +155,13 @@ export function HeroAirStatusCard({
               ? 'Hazardous signal spike detected around monitored space.'
               : latest
                 ? 'Ambient climate & air-response channels are streaming live.'
-                : 'Awaiting live telemetry from FastAPI WebSocket stream.'}
+                : 'Awaiting live telemetry from Cloudflare D1 API.'}
           </h2>
 
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
             {hasDanger
               ? 'Rule-based alarms escalated immediately without waiting for AI inference. Review live channels or acknowledge after ventilating.'
-              : 'Measured physical climate sensors (BME280 / DHT11) are displayed cleanly alongside uncalibrated MOx gas-response indices.'}
+              : 'Measured physical climate sensors (BMP280 / DHT11) are displayed cleanly alongside uncalibrated MOx gas-response indices.'}
           </p>
         </div>
 
@@ -338,13 +340,13 @@ export function SensorComparisonCard({
   disagreement: SensorDisagreementSummary;
   settings: DashboardSettings;
 }) {
-  const bme = latest?.sensors.bme280;
+  const bmp = latest?.sensors.bmp280;
   const dht = latest?.sensors.dht11;
 
-  const bmeT = formatMetric(bme?.status === 'online' ? bme.temperature_c : null, 1, 'Unavailable');
+  const bmpT = formatMetric(bmp?.status === 'online' ? bmp.temperature_c : null, 2, 'Unavailable');
   const dhtT = formatMetric(dht?.status === 'online' ? dht.temperature_c : null, 1, dht?.status === 'stale' ? 'Stale' : 'Unavailable');
-  const bmeH = formatMetric(bme?.status === 'online' ? bme.humidity_rh : null, 1, 'Unavailable');
   const dhtH = formatMetric(dht?.status === 'online' ? dht.humidity_rh : null, 1, dht?.status === 'stale' ? 'Stale' : 'Unavailable');
+  const bmpP = formatMetric(bmp?.status === 'online' ? bmp.pressure_hpa : null, 2, 'Unavailable');
 
   return (
     <section className="bento-card p-6" aria-label="Dual-Sensor Verification Panel">
@@ -352,10 +354,10 @@ export function SensorComparisonCard({
         <div>
           <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
             <ShieldCheck className="h-4.5 w-4.5 text-[var(--accent)]" />
-            <span>Dual-Sensor Truth Check (BME280 vs. DHT11)</span>
+            <span>Dual-Sensor Truth Check (BMP280 vs. DHT11)</span>
           </h3>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Independent sensors are never silently averaged—divergences beyond ±{settings.tempDisagreementToleranceC} °C or ±{settings.humidityDisagreementToleranceRh}% RH trigger a notice.
+            Independent temperature channels are never silently averaged—divergences beyond ±{settings.tempDisagreementToleranceC} °C trigger a notice. BMP280 measures temperature &amp; pressure only; DHT11 provides humidity.
           </p>
         </div>
         <StatusBadge
@@ -367,20 +369,20 @@ export function SensorComparisonCard({
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5"><Thermometer className="h-3.5 w-3.5" />Temperature</span>
+            <span className="inline-flex items-center gap-1.5"><Thermometer className="h-3.5 w-3.5" />Temperature Comparison</span>
             <span className="mono-tabular">
-              Δ = {disagreement.tempDiff !== null ? `${disagreement.tempDiff.toFixed(1)} °C` : 'Unavailable'}
+              Δ = {disagreement.tempDiff !== null ? `${disagreement.tempDiff.toFixed(2)} °C` : 'Unavailable'}
             </span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <div className="font-mono text-[11px] text-[var(--text-muted)]">BME280</div>
+              <div className="font-mono text-[11px] text-[var(--text-muted)]">BMP280 ({bmp?.i2c_address ?? 'I2C'})</div>
               <div className="mono-tabular text-lg font-semibold text-[var(--text-primary)]">
-                {bmeT.text}{bmeT.available ? ' °C' : ''}
+                {bmpT.text}{bmpT.available ? ' °C' : ''}
               </div>
             </div>
             <div>
-              <div className="font-mono text-[11px] text-[var(--text-muted)]">DHT11</div>
+              <div className="font-mono text-[11px] text-[var(--text-muted)]">DHT11 (GPIO4)</div>
               <div className="mono-tabular text-lg font-semibold text-[var(--text-primary)]">
                 {dhtT.text}{dhtT.available ? ' °C' : ''}
               </div>
@@ -390,22 +392,20 @@ export function SensorComparisonCard({
 
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5"><Droplets className="h-3.5 w-3.5" />Relative Humidity</span>
-            <span className="mono-tabular">
-              Δ = {disagreement.humDiff !== null ? `${disagreement.humDiff.toFixed(1)} % RH` : 'Unavailable'}
-            </span>
+            <span className="inline-flex items-center gap-1.5"><Droplets className="h-3.5 w-3.5" />Dedicated Channels</span>
+            <span className="mono-tabular text-[11px] text-[var(--text-muted)]">Single-Sensor Authority</span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <div className="font-mono text-[11px] text-[var(--text-muted)]">BME280</div>
+              <div className="font-mono text-[11px] text-[var(--text-muted)]">DHT11 Humidity</div>
               <div className="mono-tabular text-lg font-semibold text-[var(--text-primary)]">
-                {bmeH.text}{bmeH.available ? ' %' : ''}
+                {dhtH.text}{dhtH.available ? ' % RH' : ''}
               </div>
             </div>
             <div>
-              <div className="font-mono text-[11px] text-[var(--text-muted)]">DHT11</div>
+              <div className="font-mono text-[11px] text-[var(--text-muted)]">BMP280 Pressure</div>
               <div className="mono-tabular text-lg font-semibold text-[var(--text-primary)]">
-                {dhtH.text}{dhtH.available ? ' %' : ''}
+                {bmpP.text}{bmpP.available ? ' hPa' : ''}
               </div>
             </div>
           </div>

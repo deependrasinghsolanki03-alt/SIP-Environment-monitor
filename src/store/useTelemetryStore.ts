@@ -8,6 +8,7 @@ import type {
   DashboardSettings,
   DataSourceMode,
   LatestTelemetryPayload,
+  RemoteBuzzerState,
   SimulationScenario,
   SparklineBuffers,
   ThemeMode,
@@ -118,6 +119,7 @@ export interface TelemetryState {
   wsReconnectAttempt: number;
 
   latestReadings: LatestTelemetryPayload | null;
+  remoteBuzzer: RemoteBuzzerState | null;
   sparklines: SparklineBuffers;
   liveAlerts: AlertEvent[];
   activeDangerAlarms: ActiveDangerAlarm[];
@@ -142,6 +144,7 @@ export interface TelemetryActions {
   setSimScenario: (scenario: SimulationScenario) => void;
   setWsStatus: (status: WebSocketStatus, attempt?: number) => void;
   ingestLatestTelemetry: (payload: LatestTelemetryPayload) => void;
+  setRemoteBuzzer: (state: RemoteBuzzerState | null) => void;
   seedSparklines: (buffers: SparklineBuffers) => void;
   clearTelemetry: () => void;
   setLiveAlerts: (alerts: AlertEvent[]) => void;
@@ -178,6 +181,7 @@ export const useTelemetryStore = create<TelemetryStore>()(
     wsReconnectAttempt: 0,
 
     latestReadings: null,
+    remoteBuzzer: null,
     sparklines: EMPTY_SPARKLINES,
     liveAlerts: [],
     activeDangerAlarms: [],
@@ -234,10 +238,10 @@ export const useTelemetryStore = create<TelemetryStore>()(
 
     ingestLatestTelemetry: (payload) => {
       const state = get();
-      const { bme280, dht11, mq135, mq7 } = payload.sensors;
-      const tempVal = bme280.status === 'online' ? bme280.temperature_c : dht11.temperature_c;
-      const humVal = bme280.status === 'online' ? bme280.humidity_rh : dht11.humidity_rh;
-      const pressVal = bme280.status === 'online' ? bme280.pressure_hpa : null;
+      const { bmp280, dht11, mq135, mq7 } = payload.sensors;
+      const tempVal = bmp280.status === 'online' ? bmp280.temperature_c : dht11.temperature_c;
+      const humVal = dht11.status === 'online' || dht11.status === 'stale' ? dht11.humidity_rh : null;
+      const pressVal = bmp280.status === 'online' ? bmp280.pressure_hpa : null;
 
       const prevAlarmIds = new Set(state.activeDangerAlarms.map((a) => a.id));
       const detected = detectDangerAlarms(payload, state.settings).map((alarm) => ({
@@ -245,7 +249,6 @@ export const useTelemetryStore = create<TelemetryStore>()(
         acknowledged: Boolean(state.acknowledgedDangerIds[alarm.id]),
       }));
 
-      // Escalate sound + browser push only when a new unacknowledged critical alarm appears
       const newlyTriggered = detected.filter((a) => !prevAlarmIds.has(a.id) && !a.acknowledged);
       if (newlyTriggered.length > 0) {
         if (state.settings.audioChimeEnabled && !state.audioMuted) {
@@ -261,16 +264,25 @@ export const useTelemetryStore = create<TelemetryStore>()(
 
       set({
         latestReadings: payload,
+        remoteBuzzer: payload.remoteBuzzer ?? state.remoteBuzzer,
         activeDangerAlarms: detected,
         sparklines: {
           temperature: appendPoint(state.sparklines.temperature, tempVal),
           humidity: appendPoint(state.sparklines.humidity, humVal),
           pressure: appendPoint(state.sparklines.pressure, pressVal),
-          mq135: appendPoint(state.sparklines.mq135, mq135.status === 'online' ? mq135.raw_adc : null),
-          mq7: appendPoint(state.sparklines.mq7, mq7.status === 'online' ? mq7.raw_adc : null),
+          mq135: appendPoint(
+            state.sparklines.mq135,
+            mq135.status === 'online' || mq135.status === 'warming_up' ? mq135.raw_adc : null,
+          ),
+          mq7: appendPoint(
+            state.sparklines.mq7,
+            mq7.status === 'online' || mq7.status === 'warming_up' ? mq7.raw_adc : null,
+          ),
         },
       });
     },
+
+    setRemoteBuzzer: (remoteBuzzer) => set({ remoteBuzzer }),
 
     seedSparklines: (buffers) =>
       set((state) => ({
@@ -283,6 +295,7 @@ export const useTelemetryStore = create<TelemetryStore>()(
     clearTelemetry: () =>
       set({
         latestReadings: null,
+        remoteBuzzer: null,
         sparklines: EMPTY_SPARKLINES,
         activeDangerAlarms: [],
       }),

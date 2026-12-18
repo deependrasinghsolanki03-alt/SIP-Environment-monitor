@@ -28,14 +28,12 @@ export type SensorStatus =
   | 'error'
   | 'offline';
 
-export interface BME280Reading {
+export interface BMP280Reading {
   status: SensorStatus;
   timestamp: string | null;
   temperature_c: number | null;
-  humidity_rh: number | null;
   pressure_hpa: number | null;
   delta_temp_c: number | null;
-  delta_humidity_rh: number | null;
   delta_pressure_hpa: number | null;
   i2c_address: string;
 }
@@ -60,16 +58,28 @@ export interface MQGasReading {
   adc_channel: string;
 }
 
+export interface RemoteBuzzerState {
+  active: boolean;
+  mode: 'off' | 'pulse' | 'continuous';
+  severity: AlertSeverity;
+  reason: string | null;
+  triggered_by: string | null;
+  triggered_at: string | null;
+  expires_at: string | null;
+  remaining_sec: number | null;
+}
+
 export interface LatestTelemetryPayload {
   deviceId: string;
   timestamp: string;
   rssi: number | null;
   sensors: {
-    bme280: BME280Reading;
+    bmp280: BMP280Reading;
     dht11: DHT11Reading;
     mq135: MQGasReading;
     mq7: MQGasReading;
   };
+  remoteBuzzer?: RemoteBuzzerState;
 }
 
 export interface SparklineBuffers {
@@ -84,11 +94,10 @@ export type AnalyticsRange = '1H' | '6H' | '24H' | '7D' | 'CUSTOM';
 
 export interface HistoryPoint {
   timestamp: string;
-  bme280_temp_c: number | null;
+  bmp280_temp_c: number | null;
   dht11_temp_c: number | null;
-  bme280_humidity_rh: number | null;
   dht11_humidity_rh: number | null;
-  bme280_pressure_hpa: number | null;
+  bmp280_pressure_hpa: number | null;
   mq135_raw_adc: number | null;
   mq7_raw_adc: number | null;
   quality: 'valid' | 'disagreement' | 'gap';
@@ -165,12 +174,15 @@ export interface AIReport {
   summary: string;
   observations: string[];
   possibleCauses: string[];
+  healthImplications?: string[];
+  vulnerableGroups?: string[];
   recommendedActions: string[];
   limitations: string[];
+  persistenceSummary?: string;
 }
 
 export interface HardwareModuleHealth {
-  id: 'bme280' | 'dht11' | 'mq135' | 'mq7';
+  id: 'bmp280' | 'dht11' | 'mq135' | 'mq7' | 'buzzer';
   name: string;
   bus: string;
   status: SensorStatus;
@@ -192,6 +204,7 @@ export interface DeviceDiagnostics {
   sensorsOnlineCount: number;
   sensorsTotalCount: number;
   hardware: HardwareModuleHealth[];
+  remoteBuzzer?: RemoteBuzzerState;
 }
 
 export interface DashboardSettings {

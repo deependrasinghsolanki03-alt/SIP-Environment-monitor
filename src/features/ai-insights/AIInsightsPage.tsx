@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertOctagon,
   ClipboardList,
+  HeartPulse,
   HelpCircle,
   ListChecks,
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { fetchAiReports, requestAiAnalysisApi } from '@/api/endpoints';
 import { assessmentBadge } from '@/components/ai/AIComponents';
@@ -23,7 +25,7 @@ export function AIInsightsPage() {
   const setSelectedReportId = useTelemetryStore((s) => s.setSelectedReportId);
 
   const reportsQuery = useQuery({
-    queryKey: ['ai-reports', dataMode, simScenario],
+    queryKey: ['ai-reports', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchAiReports(settings),
   });
 
@@ -43,13 +45,13 @@ export function AIInsightsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-bold tracking-widest text-[var(--accent)] uppercase">
-            AI Insights Studio
+            AI Health Impact Advisor
           </div>
           <h1 className="font-[var(--font-display)] text-2xl font-medium tracking-tight text-[var(--text-primary)] sm:text-3xl">
             Environmental Health Insights
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Structured backend AI explanations via <code>POST /api/v1/ai/analyze</code> — zero API keys stored in browser.
+            Structured server-side AI explanations via Cloudflare Worker — zero API keys stored in browser.
           </p>
         </div>
       </div>
@@ -106,7 +108,7 @@ export function AIInsightsPage() {
             <strong>AI Analysis Failed:</strong>{' '}
             {analyzeMutation.error instanceof Error ? analyzeMutation.error.message : 'Unable to reach AI endpoint.'}
             <p className="mt-1 text-xs opacity-90">
-              Hardware streams and WebSocket rule alarms remain fully operational.
+              Hardware streams and rule-based alarms remain fully operational.
             </p>
           </div>
         </div>
@@ -142,6 +144,11 @@ export function AIInsightsPage() {
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
               {activeReport.summary}
             </p>
+            {activeReport.persistenceSummary && (
+              <p className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2 text-xs text-[var(--text-secondary)]">
+                <strong>Condition Persistence:</strong> {activeReport.persistenceSummary}
+              </p>
+            )}
           </section>
 
           {/* 2 & 3. Key Observations vs Possible Causes */}
@@ -149,7 +156,7 @@ export function AIInsightsPage() {
             <section className="bento-card p-6">
               <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
                 <ClipboardList className="h-4.5 w-4.5 text-[var(--accent)]" />
-                <span>Key Observations</span>
+                <span>Verified Sensor Observations</span>
               </h3>
               <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
                 {activeReport.observations.map((obs) => (
@@ -161,7 +168,7 @@ export function AIInsightsPage() {
             <section className="bento-card p-6">
               <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
                 <HelpCircle className="h-4.5 w-4.5 text-[var(--accent)]" />
-                <span>Possible Causes &amp; Context</span>
+                <span>Possible Explanations &amp; Context</span>
               </h3>
               <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
                 {activeReport.possibleCauses.map((cause) => (
@@ -171,11 +178,44 @@ export function AIInsightsPage() {
             </section>
           </div>
 
-          {/* 4. Recommended Actions */}
+          {/* 4 & 5. Health Implications & Vulnerable Groups */}
+          {(activeReport.healthImplications?.length || activeReport.vulnerableGroups?.length) ? (
+            <div className="grid gap-5 md:grid-cols-2">
+              {activeReport.healthImplications && activeReport.healthImplications.length > 0 && (
+                <section className="bento-card p-6">
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+                    <HeartPulse className="h-4.5 w-4.5 text-[var(--accent)]" />
+                    <span>Potential Health Implications</span>
+                  </h3>
+                  <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
+                    {activeReport.healthImplications.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {activeReport.vulnerableGroups && activeReport.vulnerableGroups.length > 0 && (
+                <section className="bento-card p-6">
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+                    <Users className="h-4.5 w-4.5 text-[var(--accent)]" />
+                    <span>Potentially Vulnerable Groups</span>
+                  </h3>
+                  <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
+                    {activeReport.vulnerableGroups.map((group) => (
+                      <li key={group}>{group}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          ) : null}
+
+          {/* 6. Recommended Actions */}
           <section className="bento-card p-6">
             <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
               <ListChecks className="h-4.5 w-4.5 text-[var(--accent)]" />
-              <span>Recommended Actions</span>
+              <span>Recommended Preventive Actions</span>
             </h3>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-[var(--text-primary)]">
               {activeReport.recommendedActions.map((act) => (
@@ -184,7 +224,7 @@ export function AIInsightsPage() {
             </ol>
           </section>
 
-          {/* 5. Confidence & Sensor Limitations */}
+          {/* 7. Confidence & Sensor Limitations */}
           <section className="rounded-[20px] border border-[var(--warning)]/35 bg-[var(--warning-bg)] p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--warning)]">

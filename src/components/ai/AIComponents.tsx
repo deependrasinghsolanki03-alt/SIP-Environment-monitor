@@ -40,7 +40,7 @@ export function AIInsightCard({
             </h3>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Generated securely on FastAPI backend · Never a medical diagnosis
+            Generated securely on Cloudflare Worker backend · Never a medical diagnosis
           </p>
         </div>
 

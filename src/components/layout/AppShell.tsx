@@ -154,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                   <span>Telemetry Stream</span>
                   <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] uppercase">
-                    {dataMode === 'simulated' ? 'SIMULATED' : 'LIVE WS'}
+                    {dataMode === 'simulated' ? 'SIMULATED' : 'LIVE API'}
                   </span>
                 </div>
 
@@ -296,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="flex items-start gap-2.5">
                   <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[var(--warning)]" />
                   <div>
-                    <strong>Backend stream unreachable:</strong> Reconnecting with exponential backoff. Missing sensor values stay marked <em>Unavailable</em> (never 0).
+                    <strong>Cloudflare API unreachable:</strong> Retrying automatically. Missing sensor values stay marked <em>Unavailable</em> (never 0).
                   </div>
                 </div>
                 <button

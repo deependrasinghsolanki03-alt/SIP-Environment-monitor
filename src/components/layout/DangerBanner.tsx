@@ -1,13 +1,39 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Activity, AlertOctagon, Check, Volume2, VolumeX } from 'lucide-react';
+import { Activity, AlertOctagon, Check, Megaphone, Volume2, VolumeX } from 'lucide-react';
+import { triggerDeviceBuzzerApi } from '@/api/endpoints';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 
 export function DangerBanner() {
+  const queryClient = useQueryClient();
   const activeDangerAlarms = useTelemetryStore((s) => s.activeDangerAlarms);
   const acknowledgeDangerAlarm = useTelemetryStore((s) => s.acknowledgeDangerAlarm);
   const setRoute = useTelemetryStore((s) => s.setRoute);
   const audioMuted = useTelemetryStore((s) => s.audioMuted);
   const toggleAudioMute = useTelemetryStore((s) => s.toggleAudioMute);
+  const settings = useTelemetryStore((s) => s.settings);
+  const remoteBuzzer = useTelemetryStore((s) => s.remoteBuzzer);
+  const setRemoteBuzzer = useTelemetryStore((s) => s.setRemoteBuzzer);
+
+  const buzzerMutation = useMutation({
+    mutationFn: (active: boolean) =>
+      triggerDeviceBuzzerApi(
+        active
+          ? {
+              active: true,
+              mode: 'pulse',
+              severity: 'critical',
+              reason: primaryAlarm ? `${primaryAlarm.sensor}: ${primaryAlarm.readingLabel}` : 'Critical dashboard alarm',
+              duration_sec: 30,
+            }
+          : { active: false, mode: 'off' },
+        settings,
+      ),
+    onSuccess: (nextState) => {
+      setRemoteBuzzer(nextState);
+      queryClient.invalidateQueries({ queryKey: ['latest-telemetry'] });
+    },
+  });
 
   const activeUnacked = activeDangerAlarms.filter((a) => !a.acknowledged);
   const primaryAlarm = activeUnacked[0];
@@ -51,6 +77,16 @@ export function DangerBanner() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={buzzerMutation.isPending}
+                onClick={() => buzzerMutation.mutate(!remoteBuzzer?.active)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
+              >
+                <Megaphone className="h-4 w-4" />
+                <span>{remoteBuzzer?.active ? 'Silence ESP32' : 'Ring ESP32 Buzzer'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={toggleAudioMute}

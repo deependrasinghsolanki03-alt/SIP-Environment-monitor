@@ -44,11 +44,11 @@ function DashboardRoot() {
   const ingestLatestTelemetry = useTelemetryStore((s) => s.ingestLatestTelemetry);
   const clearTelemetry = useTelemetryStore((s) => s.clearTelemetry);
   const setLiveAlerts = useTelemetryStore((s) => s.setLiveAlerts);
+  const setWsStatus = useTelemetryStore((s) => s.setWsStatus);
   const liveAlerts = useTelemetryStore((s) => s.liveAlerts);
   const alertDrawerOpen = useTelemetryStore((s) => s.alertDrawerOpen);
   const setAlertDrawerOpen = useTelemetryStore((s) => s.setAlertDrawerOpen);
 
-  // Listen to browser hash navigation & keep hash synced
   useEffect(() => {
     const onHashChange = () => {
       const hash = window.location.hash.replace(/^#\/?/, '') as AppRoute;
@@ -66,20 +66,26 @@ function DashboardRoot() {
     }
   }, [route]);
 
-  // Manage WebSocket stream lifecycle
+  // Manage optional WebSocket stream (Cloudflare Workers uses REST polling by default)
   useEffect(() => {
     if (dataMode === 'live') {
       clearTelemetry();
-      telemetrySocket.connect(settings.wsUrl);
+      if (settings.wsUrl.trim()) {
+        telemetrySocket.connect(settings.wsUrl);
+      } else {
+        telemetrySocket.disconnect();
+        setWsStatus('reconnecting', 0);
+      }
     } else {
       telemetrySocket.disconnect();
+      setWsStatus('simulated', 0);
     }
     return () => telemetrySocket.disconnect();
-  }, [dataMode, settings.wsUrl, settings.apiBaseUrl, clearTelemetry]);
+  }, [dataMode, settings.wsUrl, settings.apiBaseUrl, clearTelemetry, setWsStatus]);
 
-  // Poll REST fallback (or simulated stream cadence)
+  // Poll Cloudflare Worker / Vercel API proxy
   const latestQuery = useQuery({
-    queryKey: ['latest-telemetry', dataMode, simScenario],
+    queryKey: ['latest-telemetry', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchLatestReadings(settings),
     refetchInterval: Math.max(2000, settings.pollingIntervalSec * 1000),
   });
@@ -87,11 +93,24 @@ function DashboardRoot() {
   useEffect(() => {
     if (latestQuery.data) {
       ingestLatestTelemetry(latestQuery.data);
+      if (dataMode === 'live' && !settings.wsUrl.trim()) {
+        setWsStatus('connected', 0);
+      }
+    } else if (dataMode === 'live' && !settings.wsUrl.trim() && latestQuery.isError) {
+      setWsStatus('reconnecting', latestQuery.failureCount);
     }
-  }, [latestQuery.data, ingestLatestTelemetry]);
+  }, [
+    latestQuery.data,
+    latestQuery.isError,
+    latestQuery.failureCount,
+    dataMode,
+    settings.wsUrl,
+    ingestLatestTelemetry,
+    setWsStatus,
+  ]);
 
   const alertsQuery = useQuery({
-    queryKey: ['alerts', dataMode, simScenario],
+    queryKey: ['alerts', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchAlerts(settings),
     refetchInterval: Math.max(4000, settings.pollingIntervalSec * 1000),
   });

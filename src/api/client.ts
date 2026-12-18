@@ -43,10 +43,10 @@ export async function apiRequest<T>(
   } catch (err) {
     if (err instanceof ApiClientError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiClientError('Request timed out while contacting FastAPI backend.');
+      throw new ApiClientError('Request timed out while contacting API backend.');
     }
     throw new ApiClientError(
-      err instanceof Error ? err.message : 'Unable to reach FastAPI backend.',
+      err instanceof Error ? err.message : 'Unable to reach API backend.',
     );
   } finally {
     clearTimeout(timer);

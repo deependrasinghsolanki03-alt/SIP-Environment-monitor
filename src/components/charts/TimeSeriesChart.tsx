@@ -294,7 +294,7 @@ export function ExposureTimeline({
   persistence: PersistenceSummary | undefined;
   series: HistoryPoint[];
 }) {
-  const tempStats = statsFor(series, (p) => p.bme280_temp_c ?? p.dht11_temp_c);
+  const tempStats = statsFor(series, (p) => p.bmp280_temp_c ?? p.dht11_temp_c);
   const mqStats = statsFor(series, (p) => p.mq135_raw_adc);
 
   return (

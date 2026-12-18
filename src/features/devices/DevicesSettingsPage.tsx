@@ -42,7 +42,7 @@ export function DevicesSettingsPage() {
   }, [settings]);
 
   const deviceQuery = useQuery({
-    queryKey: ['device-status', dataMode, simScenario],
+    queryKey: ['device-status', dataMode, simScenario, settings.deviceName],
     queryFn: () => fetchDeviceStatus(settings),
   });
 
@@ -161,7 +161,7 @@ export function DevicesSettingsPage() {
       <div className="flex items-start gap-3 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent-soft)] p-4 text-xs text-[var(--text-primary)]">
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
         <span>
-          <strong>Backend-Only Secrets:</strong> AI API keys, notification tokens, and device secrets live exclusively on the FastAPI backend over HTTPS/WSS and are never stored or editable in the browser.
+          <strong>Backend-Only Secrets:</strong> AI API keys, notification tokens, and <code>DEVICE_TOKEN</code> live exclusively on the Cloudflare Worker and Vercel server proxy over HTTPS and are never stored or exposed in browser JavaScript.
         </span>
       </div>
 
@@ -316,7 +316,7 @@ export function DevicesSettingsPage() {
                 />
               </label>
               <label className="space-y-1 text-xs font-semibold text-[var(--text-secondary)]">
-                <span>DHT11/BME280 ΔT (°C)</span>
+                <span>DHT11/BMP280 ΔT (°C)</span>
                 <input
                   type="number"
                   step="0.1"
@@ -329,7 +329,7 @@ export function DevicesSettingsPage() {
                 <span>Backend API Base URL</span>
                 <input
                   type="url"
-                  placeholder="http://localhost:8000"
+                  placeholder="Leave blank for Vercel / Vite proxy"
                   value={draft.apiBaseUrl}
                   onChange={(e) => setDraft({ ...draft, apiBaseUrl: e.target.value })}
                   className="mono-tabular w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
