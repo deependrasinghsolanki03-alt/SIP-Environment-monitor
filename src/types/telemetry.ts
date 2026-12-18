@@ -126,6 +126,12 @@ export interface HistoryResponse {
   series: HistoryPoint[];
   alertMarkers: AlertMarker[];
   persistence: PersistenceSummary;
+  reliability?: {
+    sampleCount: number;
+    gapCount: number;
+    totalGapMinutes: number;
+    uptimePercent: number | null;
+  };
 }
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   fetchAiReports,
   fetchDeviceStatus,
@@ -8,6 +8,7 @@ import {
   requestAiAnalysisApi,
 } from '@/api/endpoints';
 import { AIInsightCard } from '@/components/ai/AIComponents';
+import { DerivedComfortStrip } from '@/components/analytics/DerivedAnalyticsPanels';
 import {
   BentoMetricCard,
   HeroAirStatusCard,
@@ -16,6 +17,7 @@ import {
 } from '@/components/telemetry/TelemetryCards';
 import { BentoSkeleton } from '@/components/ui/Primitives';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
+import { computeAllDerivedAnalytics } from '@/utils/derivedAnalytics';
 import { formatRelativeTime, hasValidNumber } from '@/utils/formatters';
 import {
   evaluateClimateStatus,
@@ -135,6 +137,10 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
 
   const latestReport = reportsQuery.data?.[0] ?? null;
   const sensorErrors = (deviceStatusQuery.data?.hardware ?? []).filter((hw) => hw.errorMessage);
+  const derived = useMemo(
+    () => computeAllDerivedAnalytics(latestReadings, historySeedQuery.data, settings),
+    [latestReadings, historySeedQuery.data, settings],
+  );
 
   return (
     <div className="space-y-6">
@@ -289,6 +295,9 @@ export function OverviewPage({ isInitialLoading }: { isInitialLoading: boolean }
           rawGuardrailNote="Raw sensor reading — not CO ppm. Always pair with a certified standalone CO alarm."
         />
       </section>
+
+      {/* Derived Climate Comfort, Psychrometrics & Adaptive MOx Pattern */}
+      <DerivedComfortStrip derived={derived} />
 
       {/* AI Snapshot + Dual-Sensor Comparison Bento Split */}
       <section aria-label="AI Snapshot and Sensor Verification" className="grid gap-5 lg:grid-cols-12">

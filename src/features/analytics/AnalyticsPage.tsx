@@ -1,12 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Download, Printer } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { fetchHistory, triggerCsvExport } from '@/api/endpoints';
+import {
+  DerivedComfortStrip,
+  GasDynamicsAndReliabilitySection,
+} from '@/components/analytics/DerivedAnalyticsPanels';
 import { ExposureTimeline, TimeSeriesChart } from '@/components/charts/TimeSeriesChart';
 import { BentoSkeleton } from '@/components/ui/Primitives';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 import type { AnalyticsRange } from '@/types/telemetry';
 import { cn } from '@/utils/cn';
+import { computeAllDerivedAnalytics } from '@/utils/derivedAnalytics';
 
 const RANGE_OPTIONS: Array<{ key: AnalyticsRange; label: string }> = [
   { key: '1H', label: '1H' },
@@ -31,6 +36,7 @@ export function AnalyticsPage() {
   const range = useTelemetryStore((s) => s.analyticsRange);
   const setRange = useTelemetryStore((s) => s.setAnalyticsRange);
   const settings = useTelemetryStore((s) => s.settings);
+  const latestReadings = useTelemetryStore((s) => s.latestReadings);
   const dataMode = useTelemetryStore((s) => s.dataMode);
   const simScenario = useTelemetryStore((s) => s.simScenario);
 
@@ -49,6 +55,11 @@ export function AnalyticsPage() {
   const series = data?.series ?? [];
   const markers = data?.alertMarkers ?? [];
   const downsampled = Boolean(data?.downsampled);
+
+  const derived = useMemo(
+    () => computeAllDerivedAnalytics(latestReadings, data, settings),
+    [latestReadings, data, settings],
+  );
 
   const toPoints = (getter: (p: (typeof series)[number]) => number | null): Array<[number, number | null]> =>
     series.map((p) => [Date.parse(p.timestamp), getter(p)]);
@@ -323,6 +334,13 @@ export function AnalyticsPage() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {!historyQuery.isLoading && !historyQuery.isError && series.length > 0 && (
+        <div className="space-y-5">
+          <DerivedComfortStrip derived={derived} />
+          <GasDynamicsAndReliabilitySection derived={derived} rssi={latestReadings?.rssi} />
         </div>
       )}
     </div>
