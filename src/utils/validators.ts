@@ -84,18 +84,19 @@ export function evaluateGasStatus(
     return { tone: 'offline', label: 'Unavailable' };
   }
   if (reading.status === 'stale') return { tone: 'warning', label: 'Stale' };
-  if (reading.status === 'warming_up') return { tone: 'offline', label: 'Warming Up' };
   if (reading.status === 'error') return { tone: 'danger', label: 'Sensor Error' };
 
   const raw = reading.raw_adc;
   if (sensor === 'mq7') {
-    if (raw >= settings.mq7DangerAdc) return { tone: 'danger', label: 'Critical Spike' };
-    if (raw >= settings.mq7WarningAdc) return { tone: 'warning', label: 'Signal Rising' };
+    if (raw > settings.mq7DangerAdc) return { tone: 'danger', label: 'Alert' };
+    if (raw > settings.mq7WarningAdc) return { tone: 'warning', label: 'Signal Rising' };
+    if (reading.status === 'warming_up') return { tone: 'offline', label: 'Warming Up' };
     return { tone: 'safe', label: 'Normal' };
   }
 
-  if (raw >= settings.mq135DangerAdc) return { tone: 'danger', label: 'Hazardous Spike' };
-  if (raw >= settings.mq135WarningAdc) return { tone: 'warning', label: 'Elevated Index' };
+  if (raw > settings.mq135DangerAdc) return { tone: 'danger', label: 'Critical Spike' };
+  if (raw > settings.mq135WarningAdc) return { tone: 'warning', label: 'Warning' };
+  if (reading.status === 'warming_up') return { tone: 'offline', label: 'Warming Up' };
   return { tone: 'safe', label: 'Normal' };
 }
 
@@ -124,11 +125,15 @@ export function detectDangerAlarms(
     });
   }
 
-  if (mq7.status === 'online' && hasValidNumber(mq7.raw_adc) && mq7.raw_adc >= settings.mq7DangerAdc) {
+  if (
+    (mq7.status === 'online' || mq7.status === 'warming_up') &&
+    hasValidNumber(mq7.raw_adc) &&
+    mq7.raw_adc > settings.mq7DangerAdc
+  ) {
     alarms.push({
       id: 'DANGER-MQ7',
       sensor: 'MQ-7',
-      readingLabel: `MQ-7 Spike: ${mq7.raw_adc.toLocaleString('en-US')} ADC`,
+      readingLabel: `MQ-7 Alert: ${mq7.raw_adc.toLocaleString('en-US')} ADC`,
       actionText: 'Ventilate the area immediately, check combustion appliances, and move to fresh air.',
       severity: 'critical',
       triggeredAt: latest.timestamp,
@@ -136,7 +141,11 @@ export function detectDangerAlarms(
     });
   }
 
-  if (mq135.status === 'online' && hasValidNumber(mq135.raw_adc) && mq135.raw_adc >= settings.mq135DangerAdc) {
+  if (
+    (mq135.status === 'online' || mq135.status === 'warming_up') &&
+    hasValidNumber(mq135.raw_adc) &&
+    mq135.raw_adc > settings.mq135DangerAdc
+  ) {
     alarms.push({
       id: 'DANGER-MQ135',
       sensor: 'MQ-135',

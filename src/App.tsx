@@ -200,7 +200,7 @@ class DashboardErrorBoundary extends Component<{ children: ReactNode }, ErrorBou
               type="button"
               onClick={() => {
                 try {
-                  localStorage.removeItem('sylvamonitor.v2.settings');
+                  localStorage.removeItem('sylvamonitor.v3.settings');
                 } catch {
                   // ignore
                 }

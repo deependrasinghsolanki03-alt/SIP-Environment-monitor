@@ -82,16 +82,16 @@ export function buildSimpleHomeGuidance(
       ? latest.sensors.mq7.raw_adc
       : analytics.mq7.latestRaw;
 
-  const mq135High = mq135Raw !== null && mq135Raw >= settings.mq135DangerAdc;
+  const mq135High = mq135Raw !== null && mq135Raw > settings.mq135DangerAdc;
   const mq135Mod =
     !mq135High &&
-    ((mq135Raw !== null && mq135Raw >= settings.mq135WarningAdc) ||
+    ((mq135Raw !== null && mq135Raw > settings.mq135WarningAdc) ||
       (analytics.mq135.pctAboveBaseline ?? 0) >= 35);
 
-  const mq7High = mq7Raw !== null && mq7Raw >= settings.mq7DangerAdc;
+  const mq7High = mq7Raw !== null && mq7Raw > settings.mq7DangerAdc;
   const mq7Mod =
     !mq7High &&
-    ((mq7Raw !== null && mq7Raw >= settings.mq7WarningAdc) ||
+    ((mq7Raw !== null && mq7Raw > settings.mq7WarningAdc) ||
       (analytics.mq7.pctAboveBaseline ?? 0) >= 30);
 
   if (mq7High || mq7Mod) {

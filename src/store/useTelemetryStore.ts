@@ -27,18 +27,18 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   humidityLowRh: 30.0,
   tempDisagreementToleranceC: 1.5,
   humidityDisagreementToleranceRh: 6.0,
-  mq135BaselineAdc: 920,
-  mq135WarningAdc: 1350,
-  mq135DangerAdc: 1900,
-  mq7WarningAdc: 1400,
-  mq7DangerAdc: 2200,
+  mq135BaselineAdc: 80,
+  mq135WarningAdc: 100,
+  mq135DangerAdc: 500,
+  mq7WarningAdc: 150,
+  mq7DangerAdc: 150,
   alertCooldownMin: 15,
   browserNotificationsEnabled: false,
   audioChimeEnabled: true,
   aiSchedule: 'every_6h',
 };
 
-const SETTINGS_KEY = 'sylvamonitor.v2.settings';
+const SETTINGS_KEY = 'sylvamonitor.v3.settings';
 const THEME_KEY = 'sylvamonitor.theme';
 
 function sanitizeSettings(raw: Partial<DashboardSettings> | null | undefined): DashboardSettings {
