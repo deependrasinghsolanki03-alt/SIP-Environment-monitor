@@ -160,6 +160,15 @@ export type AIAssessmentLevel =
   | 'Potential Concern'
   | 'Insufficient Data';
 
+export interface AIImpactMatrixItem {
+  factor: string;
+  severity: 'normal' | 'moderate' | 'high';
+  currentSignal: string;
+  affectsWho: string;
+  potentialHarm: string;
+  action: string;
+}
+
 export interface AIReport {
   id: string;
   generatedAt: string;
@@ -176,6 +185,7 @@ export interface AIReport {
   recommendedActions: string[];
   limitations: string[];
   persistenceSummary?: string;
+  impactMatrix?: AIImpactMatrixItem[];
 }
 
 export interface HardwareModuleHealth {

@@ -1,29 +1,129 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   AlertOctagon,
   ClipboardList,
   HeartPulse,
   HelpCircle,
   ListChecks,
   RefreshCw,
+  Shield,
   Sparkles,
   Users,
 } from 'lucide-react';
-import { fetchAiReports, requestAiAnalysisApi } from '@/api/endpoints';
+import { useMemo } from 'react';
+import { fetchAiReports, fetchHistory, requestAiAnalysisApi } from '@/api/endpoints';
 import { assessmentBadge } from '@/components/ai/AIComponents';
-import { BentoSkeleton } from '@/components/ui/Primitives';
+import { BentoSkeleton, StatusBadge } from '@/components/ui/Primitives';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
+import type { AIImpactMatrixItem } from '@/types/telemetry';
+import { computeAllDerivedAnalytics } from '@/utils/derivedAnalytics';
 import { formatExactTimestamp, formatRelativeTime } from '@/utils/formatters';
+import {
+  buildLiveHarmImpactBreakdown,
+  getEnrichedHealthNarratives,
+} from '@/utils/healthImpact';
+
+function impactSeverityBadge(severity: AIImpactMatrixItem['severity']) {
+  if (severity === 'high') return <StatusBadge tone="danger" label="High Impact Risk" />;
+  if (severity === 'moderate') return <StatusBadge tone="warning" label="Elevated Watch" />;
+  return <StatusBadge tone="safe" label="Normal Band" />;
+}
+
+function HarmBreakdownGrid({
+  items,
+  sourceLabel,
+}: {
+  items: AIImpactMatrixItem[];
+  sourceLabel: string;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <section className="bento-card p-6" aria-label="Harm & Health Impact Breakdown">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+            <Shield className="h-4.5 w-4.5 text-[var(--accent)]" />
+            <span>What Can Harm Whom &amp; Expected Effects</span>
+          </h3>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Factor-by-factor breakdown showing current sensor status, high-risk groups, possible health effects, and immediate steps.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-elevated)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+          <Activity className="h-3 w-3 text-[var(--accent)]" />
+          <span>{sourceLabel}</span>
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {items.map((item) => {
+          const borderTone =
+            item.severity === 'high'
+              ? 'border-[var(--danger)]/40 bg-[var(--danger-bg)]/35'
+              : item.severity === 'moderate'
+                ? 'border-[var(--warning)]/40 bg-[var(--warning-bg)]/35'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-card-elevated)]';
+
+          return (
+            <article key={item.factor} className={`rounded-2xl border p-4 space-y-3 ${borderTone}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold text-[var(--text-primary)]">{item.factor}</h4>
+                  {item.currentSignal && (
+                    <div className="mono-tabular mt-0.5 font-mono text-xs text-[var(--text-secondary)]">
+                      {item.currentSignal}
+                    </div>
+                  )}
+                </div>
+                {impactSeverityBadge(item.severity)}
+              </div>
+
+              <div className="space-y-2 text-xs leading-relaxed">
+                {item.affectsWho && (
+                  <div>
+                    <span className="font-semibold text-[var(--text-primary)]">Who faces higher risk: </span>
+                    <span className="text-[var(--text-secondary)]">{item.affectsWho}</span>
+                  </div>
+                )}
+                {item.potentialHarm && (
+                  <div>
+                    <span className="font-semibold text-[var(--text-primary)]">What can happen: </span>
+                    <span className="text-[var(--text-secondary)]">{item.potentialHarm}</span>
+                  </div>
+                )}
+                {item.action && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 px-3 py-2">
+                    <span className="font-semibold text-[var(--accent)]">What to do: </span>
+                    <span className="text-[var(--text-primary)]">{item.action}</span>
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 export function AIInsightsPage() {
   const queryClient = useQueryClient();
   const settings = useTelemetryStore((s) => s.settings);
+  const latestReadings = useTelemetryStore((s) => s.latestReadings);
   const selectedReportId = useTelemetryStore((s) => s.selectedReportId);
   const setSelectedReportId = useTelemetryStore((s) => s.setSelectedReportId);
 
   const reportsQuery = useQuery({
     queryKey: ['ai-reports', settings.deviceName],
     queryFn: () => fetchAiReports(settings),
+  });
+
+  const historyQuery = useQuery({
+    queryKey: ['history', settings.deviceName, '6H', 'ai-insights'],
+    queryFn: () => fetchHistory('6H', settings),
+    staleTime: 30_000,
   });
 
   const analyzeMutation = useMutation({
@@ -36,6 +136,28 @@ export function AIInsightsPage() {
 
   const reports = reportsQuery.data ?? [];
   const activeReport = reports.find((r) => r.id === selectedReportId) ?? reports[0] ?? null;
+
+  const analytics = useMemo(
+    () => computeAllDerivedAnalytics(latestReadings, historyQuery.data, settings),
+    [latestReadings, historyQuery.data, settings],
+  );
+
+  const liveBreakdown = useMemo(
+    () => buildLiveHarmImpactBreakdown(latestReadings, analytics, settings),
+    [latestReadings, analytics, settings],
+  );
+
+  const hasAiMatrix = Boolean(activeReport?.impactMatrix && activeReport.impactMatrix.length > 0);
+  const matrixItems = hasAiMatrix ? activeReport!.impactMatrix! : liveBreakdown;
+  const enrichedHealth = useMemo(
+    () =>
+      getEnrichedHealthNarratives(
+        matrixItems,
+        activeReport?.healthImplications,
+        activeReport?.vulnerableGroups,
+      ),
+    [matrixItems, activeReport?.healthImplications, activeReport?.vulnerableGroups],
+  );
 
   return (
     <div className="space-y-6">
@@ -144,6 +266,12 @@ export function AIInsightsPage() {
             )}
           </section>
 
+          {/* Factor-by-Factor Harm & Health Risk Breakdown */}
+          <HarmBreakdownGrid
+            items={matrixItems}
+            sourceLabel={hasAiMatrix ? 'AI Risk Matrix' : 'Live Telemetry Guide'}
+          />
+
           {/* 2 & 3. Key Observations vs Possible Causes */}
           <div className="grid gap-5 md:grid-cols-2">
             <section className="bento-card p-6">
@@ -172,37 +300,37 @@ export function AIInsightsPage() {
           </div>
 
           {/* 4 & 5. Health Implications & Vulnerable Groups */}
-          {(activeReport.healthImplications?.length || activeReport.vulnerableGroups?.length) ? (
+          {(enrichedHealth.implications.length > 0 || enrichedHealth.vulnerableGroups.length > 0) && (
             <div className="grid gap-5 md:grid-cols-2">
-              {activeReport.healthImplications && activeReport.healthImplications.length > 0 && (
+              {enrichedHealth.implications.length > 0 && (
                 <section className="bento-card p-6">
                   <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
                     <HeartPulse className="h-4.5 w-4.5 text-[var(--accent)]" />
                     <span>Potential Health Implications</span>
                   </h3>
                   <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                    {activeReport.healthImplications.map((item) => (
+                    {enrichedHealth.implications.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
                 </section>
               )}
 
-              {activeReport.vulnerableGroups && activeReport.vulnerableGroups.length > 0 && (
+              {enrichedHealth.vulnerableGroups.length > 0 && (
                 <section className="bento-card p-6">
                   <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
                     <Users className="h-4.5 w-4.5 text-[var(--accent)]" />
                     <span>Potentially Vulnerable Groups</span>
                   </h3>
                   <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
-                    {activeReport.vulnerableGroups.map((group) => (
+                    {enrichedHealth.vulnerableGroups.map((group) => (
                       <li key={group}>{group}</li>
                     ))}
                   </ul>
                 </section>
               )}
             </div>
-          ) : null}
+          )}
 
           {/* 6. Recommended Actions */}
           <section className="bento-card p-6">
@@ -218,8 +346,11 @@ export function AIInsightsPage() {
           </section>
         </div>
       ) : (
-        <div className="bento-card p-10 text-center text-sm text-[var(--text-muted)]">
-          No AI insights reports available yet. Click <strong>Generate Fresh Insight</strong> once connected.
+        <div className="space-y-5">
+          <div className="bento-card p-6 text-center text-sm text-[var(--text-muted)]">
+            No AI insights reports available yet. Click <strong>Generate Fresh Insight</strong> once connected — live harm and risk guidance is shown below from your current readings.
+          </div>
+          <HarmBreakdownGrid items={liveBreakdown} sourceLabel="Live Telemetry Guide" />
         </div>
       )}
     </div>

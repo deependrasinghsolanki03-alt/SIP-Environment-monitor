@@ -156,6 +156,32 @@ export function AIReportDrawer({
                 </ul>
               </div>
 
+              {report.healthImplications && report.healthImplications.length > 0 && (
+                <div>
+                  <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">
+                    Potential Health Implications
+                  </h5>
+                  <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-secondary)]">
+                    {report.healthImplications.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {report.vulnerableGroups && report.vulnerableGroups.length > 0 && (
+                <div>
+                  <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">
+                    Potentially Vulnerable Groups
+                  </h5>
+                  <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-secondary)]">
+                    {report.vulnerableGroups.map((group) => (
+                      <li key={group}>{group}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div>
                 <h5 className="text-xs font-bold tracking-wider text-[var(--text-muted)] uppercase">Recommended Actions</h5>
                 <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[var(--text-primary)]">
